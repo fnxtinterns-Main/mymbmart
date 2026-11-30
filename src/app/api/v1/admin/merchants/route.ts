@@ -171,6 +171,46 @@ export async function POST(req: Request) {
     ]);
 
     if (action === 'APPROVE') {
+      if (
+        !shopPartnerStore.applications.some(
+          (a) => a.id === applicationId || a.applicationNumber === applicationId
+        ) &&
+        process.env.DATABASE_URL
+      ) {
+        try {
+          const { prisma } = await import('@/lib/prisma');
+          const dbSeller = await prisma.sellerProfile.findUnique({
+            where: { id: applicationId },
+            include: { user: true },
+          });
+          if (dbSeller) {
+            shopPartnerStore.applications.unshift({
+              id: dbSeller.id,
+              applicationNumber: `APP-${dbSeller.id.slice(0, 8).toUpperCase()}`,
+              shopName: dbSeller.businessName,
+              ownerName: dbSeller.user?.name || 'Partner',
+              phone: dbSeller.user?.phone || '',
+              email: dbSeller.user?.email || '',
+              address: `${dbSeller.city}, ${dbSeller.state}`,
+              city: dbSeller.city,
+              state: dbSeller.state,
+              pincode: '834001',
+              businessType: (dbSeller.isSHG ? 'SHG_COOPERATIVE' : 'KIRANA_GENERAL') as any,
+              yearsInBusiness: 1,
+              fssaiNumber: dbSeller.fssaiNumber || '',
+              tradeLicenseNumber: '',
+              panNumber: '',
+              bankName: '',
+              bankAccountNumber: '',
+              ifscCode: '',
+              documents: { tradeLicenseUrl: '', fssaiCertUrl: '', panCardUrl: '', storePhotoUrl: '' },
+              status: 'PENDING_REVIEW',
+              submittedAt: dbSeller.createdAt.toISOString(),
+            });
+          }
+        } catch {}
+      }
+
       const result = shopPartnerStore.approveApplication({
         applicationId,
         customShopId,

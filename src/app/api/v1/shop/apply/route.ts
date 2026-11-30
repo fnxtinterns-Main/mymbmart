@@ -186,6 +186,7 @@ export async function POST(req: Request) {
             fssaiNumber: effectiveFssai,
             city: city || 'Ranchi',
             state: state || 'Jharkhand',
+            isVerified: false,
           },
         });
       } catch (dbErr) {

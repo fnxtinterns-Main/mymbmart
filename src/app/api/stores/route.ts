@@ -77,12 +77,11 @@ export async function GET(req: Request) {
     const candidateStores: any[] = [];
     const seenShopIds = new Set<string>();
 
-    // Only approved ACTIVE partner branches (excluding dummy test@test.com seed account)
+    // All approved ACTIVE partner branches
     const activeAccounts = [...shopPartnerStore.accounts]
       .reverse()
       .filter((acc) => {
         if (acc.status !== 'ACTIVE') return false;
-        if ((acc.email || '').toLowerCase() === 'test@test.com') return false;
         if (seenShopIds.has(acc.shopId)) return false;
         seenShopIds.add(acc.shopId);
         return true;
