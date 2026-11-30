@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { initialWallet, initialTransactions, monthlySavings } from '@/lib/data';
+import { getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const cookieHeader = req.headers.get('cookie') || '';
+    const authUser = getAuthenticatedCustomer(req);
     let currentBalance = initialWallet.balance;
     let actualCashback = initialWallet.actualCashback;
     let referralRewards = initialWallet.referralRewards;
@@ -14,26 +15,16 @@ export async function GET(req: Request) {
     let lifetimeEarned = initialWallet.lifetimeEarned;
     let ledgerEntries: any[] = [];
 
-    let parsedCookieUser: any = null;
-    const userCookieMatch = cookieHeader.match(/mbm_user_data=([^;]+)/);
-    if (userCookieMatch) {
-      try {
-        parsedCookieUser = JSON.parse(decodeURIComponent(userCookieMatch[1]));
-        if (typeof parsedCookieUser?.walletBalance === 'number') {
-          currentBalance = parsedCookieUser.walletBalance;
-        }
-      } catch {}
-    }
-
-    if (process.env.DATABASE_URL && parsedCookieUser) {
+    if (process.env.DATABASE_URL && authUser) {
       try {
         const { prisma } = await import('@/lib/prisma');
         const dbUser = await prisma.user.findFirst({
           where: {
             OR: [
-              ...(parsedCookieUser.id ? [{ id: parsedCookieUser.id }] : []),
-              ...(parsedCookieUser.memberId ? [{ memberId: parsedCookieUser.memberId }] : []),
-              ...(parsedCookieUser.phone ? [{ phone: parsedCookieUser.phone }] : []),
+              ...(authUser.userId ? [{ id: authUser.userId }] : []),
+              ...(authUser.memberId ? [{ memberId: authUser.memberId }] : []),
+              ...(authUser.phone ? [{ phone: authUser.phone }] : []),
+              ...(authUser.email ? [{ email: authUser.email }] : []),
             ]
           },
           include: {

@@ -231,18 +231,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // Redis Rate Limiting: Max 5 attempts per 10 minutes per identifier
+    // Redis Rate Limiting: Check existing attempts (Max 5 per 10 minutes per identifier)
     const rateLimitKey = `rate-limit:otp:${cleanId}`;
-    const attempts = await redisCommand('incr', rateLimitKey);
-    if (attempts === 1) {
-      await redisCommand('expire', rateLimitKey, 600);
-    }
-    if (attempts && Number(attempts) > 5) {
-      return NextResponse.json(
-        { success: false, error: 'Too many OTP attempts. Please wait 10 minutes before requesting again.' },
-        { status: 429 }
-      );
-    }
+    try {
+      const existingAttempts = await redisCommand('get', rateLimitKey);
+      if (existingAttempts && Number(existingAttempts) >= 5) {
+        return NextResponse.json(
+          { success: false, error: 'Too many OTP attempts. Please wait 10 minutes before requesting again.' },
+          { status: 429 }
+        );
+      }
+    } catch {}
 
     // Cryptographically secure PRNG for OTP generation (15-minute TTL, 15s resend cooldown)
     const generatedOtp = crypto.randomInt(100000, 1000000).toString();
@@ -252,12 +251,27 @@ export async function POST(req: Request) {
     localOtpStore.set(cleanId, { otp: generatedOtp, expiresAt: Date.now() + 900 * 1000 });
 
     if (cleanId.includes('@')) {
-      try {
-        await sendOtpEmail(cleanId, generatedOtp);
-      } catch (mailErr) {
-        console.warn('SMTP mail delivery notice:', mailErr);
+      const sent = await sendOtpEmail(cleanId, generatedOtp);
+      if (!sent && isProd && process.env.E2E_TEST_MODE !== 'true') {
+        localOtpStore.delete(cleanId);
+        await redisDel(`otp:${cleanId}`).catch(() => {});
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Unable to send OTP email right now. Please check your email address or SMTP configuration and try again.',
+          },
+          { status: 502 }
+        );
       }
     }
+
+    // Only count against rate limit after dispatch succeeds
+    try {
+      const attempts = await redisCommand('incr', rateLimitKey);
+      if (attempts === 1) {
+        await redisCommand('expire', rateLimitKey, 600);
+      }
+    } catch {}
 
     return NextResponse.json({
       success: true,

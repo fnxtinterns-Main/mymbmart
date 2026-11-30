@@ -114,23 +114,37 @@ export async function POST(req: Request) {
         if (parsedUser.phone && !realCustomerPhone) {
           realCustomerPhone = parsedUser.phone;
         }
-        // Verify wallet balance safely: check Redis balance first, or clamp cookie balance to safe ceiling
-        if (isSessionValid && typeof parsedUser.walletBalance === 'number') {
-          verifiedWalletBalance = Math.max(0, Math.min(parsedUser.walletBalance, 500));
-        }
       } catch {}
     } else if ((process.env.NODE_ENV !== 'production' || process.env.E2E_TEST_MODE === 'true') && typeof userWalletBalance === 'number') {
       verifiedWalletBalance = userWalletBalance;
     }
 
-    // Check Redis for authoritative server-side wallet balance
-    if (isRedisConfigured() && isSessionValid && authenticatedUserId) {
-      try {
-        const redisBal = await redisGet<number>(`wallet:${authenticatedUserId}`);
-        if (redisBal !== null && !isNaN(Number(redisBal))) {
-          verifiedWalletBalance = Math.max(0, Number(redisBal));
+    // Check Redis and PostgreSQL for authoritative server-side wallet balance
+    if (isSessionValid && authenticatedUserId) {
+      let resolvedFromRedis = false;
+      if (isRedisConfigured()) {
+        try {
+          const redisBal = await redisGet<number>(`wallet:${authenticatedUserId}`);
+          if (redisBal !== null && !isNaN(Number(redisBal))) {
+            verifiedWalletBalance = Math.max(0, Number(redisBal));
+            resolvedFromRedis = true;
+          }
+        } catch (err) {
+          console.warn('Checkout Redis wallet read failed, falling back to PostgreSQL:', err);
         }
-      } catch {}
+      } else if (process.env.NODE_ENV === 'production') {
+        console.warn('Redis is unconfigured in production; wallet & catalog sync rely on PostgreSQL.');
+      }
+      if (!resolvedFromRedis && process.env.DATABASE_URL) {
+        try {
+          const rewardAcc = await prisma.rewardAccount.findFirst({
+            where: { userId: authenticatedUserId },
+          });
+          if (rewardAcc) {
+            verifiedWalletBalance = Math.max(0, Number(rewardAcc.balance) || 0);
+          }
+        } catch {}
+      }
     }
 
     // Closed-loop wallet credit redemption (up to 40% cap, verified server-side)
@@ -180,13 +194,21 @@ export async function POST(req: Request) {
         quantity: Math.max(1, Math.min(99, Math.floor(Number(i.quantity) || 1))),
       }));
 
+      const inferredShopId =
+        items
+          .map((item: any) => {
+            const prod = catalog.find((p) => p.id === item.productId || p.id === item.product?.id);
+            return prod?.producerName?.match(/\[(MBM-SHP-[^\]]+)\]/)?.[1] || null;
+          })
+          .find(Boolean) || null;
+
       const routeResult = await routingEngine.routeOrder({
         orderId: `ord-route-${Date.now()}`,
         customerId: authenticatedUserId,
         fulfilmentType: isPickup ? 'PICKUP' : 'DELIVERY',
         deliveryPincode: pincode || '834001',
         items: routeItems,
-        customerSelectedShopId: body.shopId || body.storeId || null,
+        customerSelectedShopId: body.shopId || body.storeId || inferredShopId || null,
       });
 
       if (routeResult.success && routeResult.selectedShopId && routeResult.selectedShopName) {
@@ -449,7 +471,9 @@ export async function POST(req: Request) {
     if (creditDeduction > 0 && isRedisConfigured() && authenticatedUserId) {
       try {
         await redisSet(`wallet:${authenticatedUserId}`, Math.max(0, verifiedWalletBalance - creditDeduction));
-      } catch {}
+      } catch (err) {
+        console.warn('Checkout Redis wallet deduction sync failed:', err);
+      }
     }
 
     return NextResponse.json({

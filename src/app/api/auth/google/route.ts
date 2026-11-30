@@ -23,6 +23,11 @@ export async function GET(req: Request) {
       return NextResponse.redirect(new URL('/shop?auth_error=cancelled', req.url));
     }
 
+    if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
+      console.error('Google OAuth misconfigured: NEXT_PUBLIC_GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET missing.');
+      return NextResponse.redirect(new URL('/shop?auth_error=oauth_unconfigured', req.url));
+    }
+
     const redirectUri = `${url.origin}/api/auth/google`;
 
     // Exchange auth code for access token with Google token endpoint
@@ -124,19 +129,45 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { idToken, user: clientUser } = body;
+    const { idToken, accessToken, user: clientUser } = body;
 
     let email = clientUser?.email || '';
     let name = clientUser?.name || '';
     let avatarUrl = clientUser?.picture || clientUser?.avatarUrl || '';
     let sub = clientUser?.sub || clientUser?.id || '';
 
-    // In production, require verified Google idToken
-    if (process.env.NODE_ENV === 'production' && !idToken) {
+    // In production, require verified Google idToken or accessToken
+    if (process.env.NODE_ENV === 'production' && !idToken && !accessToken) {
       return NextResponse.json(
-        { success: false, error: 'Valid Google ID Token is required for authentication.' },
+        { success: false, error: 'Valid Google token is required for authentication.' },
         { status: 400 }
       );
+    }
+
+    // Verify Google OAuth Access Token server-side
+    if (accessToken && typeof accessToken === 'string') {
+      const tokenInfoRes = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+      );
+      if (!tokenInfoRes.ok) {
+        return NextResponse.json({ success: false, error: 'Invalid or expired Google access token.' }, { status: 401 });
+      }
+      const tokenInfo = await tokenInfoRes.json();
+      if (GOOGLE_CLIENT_ID && tokenInfo.aud !== GOOGLE_CLIENT_ID && tokenInfo.azp !== GOOGLE_CLIENT_ID) {
+        return NextResponse.json({ success: false, error: 'Invalid Google token: Audience mismatch.' }, { status: 401 });
+      }
+
+      const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!userInfoRes.ok) {
+        return NextResponse.json({ success: false, error: 'Failed to retrieve Google profile.' }, { status: 401 });
+      }
+      const googleUser = await userInfoRes.json();
+      email = googleUser.email || '';
+      name = googleUser.name || googleUser.given_name || (email ? email.split('@')[0] : 'Google Member');
+      avatarUrl = googleUser.picture || '';
+      sub = googleUser.sub || '';
     }
 
     // Verify Google ID Token

@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { initialUser, initialWallet } from '@/lib/data';
+import { getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const cookieHeader = req.headers.get('cookie') || '';
+    const authUser = getAuthenticatedCustomer(req);
     let resolvedUser = { ...initialUser };
     let walletBalance = initialWallet.balance;
     let totalSavings = initialWallet.totalSavings;
@@ -13,28 +14,22 @@ export async function GET(req: Request) {
     let credits = initialWallet.walletCredits;
     let savedAddresses: any[] = [];
 
-    const userCookieMatch = cookieHeader.match(/mbm_user_data=([^;]+)/);
-    let parsedCookie: any = null;
-    if (userCookieMatch) {
-      try {
-        parsedCookie = JSON.parse(decodeURIComponent(userCookieMatch[1]));
-        if (parsedCookie.name) resolvedUser.name = parsedCookie.name;
-        if (parsedCookie.phone) resolvedUser.phone = parsedCookie.phone;
-        if (parsedCookie.email) resolvedUser.email = parsedCookie.email;
-        if (parsedCookie.memberId) resolvedUser.id = parsedCookie.memberId;
-        if (typeof parsedCookie.walletBalance === 'number') walletBalance = parsedCookie.walletBalance;
-      } catch {}
+    if (authUser) {
+      if (authUser.phone) resolvedUser.phone = authUser.phone;
+      if (authUser.email) resolvedUser.email = authUser.email;
+      if (authUser.memberId) resolvedUser.id = authUser.memberId;
     }
 
-    if (process.env.DATABASE_URL && parsedCookie) {
+    if (process.env.DATABASE_URL && authUser) {
       try {
         const { prisma } = await import('@/lib/prisma');
         const dbUser = await prisma.user.findFirst({
           where: {
             OR: [
-              ...(parsedCookie.id ? [{ id: parsedCookie.id }] : []),
-              ...(parsedCookie.memberId ? [{ memberId: parsedCookie.memberId }] : []),
-              ...(parsedCookie.phone ? [{ phone: parsedCookie.phone }] : []),
+              ...(authUser.userId ? [{ id: authUser.userId }] : []),
+              ...(authUser.memberId ? [{ memberId: authUser.memberId }] : []),
+              ...(authUser.phone ? [{ phone: authUser.phone }] : []),
+              ...(authUser.email ? [{ email: authUser.email }] : []),
             ]
           },
           include: {
@@ -115,28 +110,69 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const authUser = getAuthenticatedCustomer(req);
+    if (!authUser) {
+      return NextResponse.json({ error: 'Unauthorized. Valid customer session required.' }, { status: 401 });
+    }
+
     const body = await req.json();
-    const { fullAddress, pincode, type = 'HOME', landmark } = body;
+    const { fullAddress, pincode, type = 'HOME', landmark, latitude, longitude } = body;
 
     if (!fullAddress || !pincode) {
       return NextResponse.json({ error: 'Address and PIN code are required' }, { status: 400 });
     }
 
-    const newAddress = {
+    const cleanAddr = String(fullAddress).trim().slice(0, 250);
+    const cleanPin = String(pincode).replace(/\D/g, '').slice(0, 6) || '834001';
+    const lat = typeof latitude === 'number' ? latitude : 23.3441;
+    const lng = typeof longitude === 'number' ? longitude : 85.3096;
+
+    let savedAddress: any = {
       id: 'addr-' + Date.now(),
       type,
-      fullAddress,
+      fullAddress: cleanAddr,
       landmark: landmark || '',
-      pincode,
+      pincode: cleanPin,
       isDefault: true,
-      latitude: 23.3441,
-      longitude: 85.3096,
+      latitude: lat,
+      longitude: lng,
     };
+
+    if (process.env.DATABASE_URL) {
+      const { prisma } = await import('@/lib/prisma');
+      const dbUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            ...(authUser.userId ? [{ id: authUser.userId }] : []),
+            ...(authUser.memberId ? [{ memberId: authUser.memberId }] : []),
+            ...(authUser.phone ? [{ phone: authUser.phone }] : []),
+            ...(authUser.email ? [{ email: authUser.email }] : []),
+          ],
+        },
+      });
+      if (dbUser) {
+        const existing = await prisma.address.findFirst({
+          where: { userId: dbUser.id, isDefault: true },
+        });
+        const addrPayload = {
+          fullAddress: cleanAddr,
+          pincode: cleanPin,
+          landmark: landmark ? String(landmark).slice(0, 120) : null,
+          latitude: lat,
+          longitude: lng,
+        };
+        savedAddress = existing
+          ? await prisma.address.update({ where: { id: existing.id }, data: addrPayload })
+          : await prisma.address.create({
+              data: { userId: dbUser.id, type: String(type || 'HOME'), isDefault: true, ...addrPayload },
+            });
+      }
+    }
 
     return NextResponse.json({
       success: true,
       message: 'Delivery address saved successfully',
-      address: newAddress,
+      address: savedAddress,
     });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to save address' }, { status: 500 });

@@ -21,7 +21,10 @@ out.zip
 # android / ide
 android/.idea/
 .idea/
+**/.idea/
+*.iml
 .DS_Store
+Thumbs.db
 *.pem
 
 # debug

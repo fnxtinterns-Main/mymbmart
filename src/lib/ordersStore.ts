@@ -127,7 +127,8 @@ export async function syncOrdersFromRedis(): Promise<OrderRecord[]> {
     try {
       const remote = await redisGet<OrderRecord[]>('orders:latest');
       if (Array.isArray(remote) && remote.length > 0) {
-        return remote;
+        globalStore.activeOrders.splice(0, globalStore.activeOrders.length, ...remote);
+        return globalStore.activeOrders;
       }
     } catch {}
   }

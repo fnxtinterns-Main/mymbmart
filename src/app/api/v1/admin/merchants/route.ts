@@ -8,9 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const cookieHeader = req.headers.get('cookie') || '';
-    const hasAdminCookie = cookieHeader.includes('mbm_admin_token=') || cookieHeader.includes('mbm_admin_authenticated=true');
-    if (!isAdminAuthorized(req) && !hasAdminCookie) {
+    if (!isAdminAuthorized(req)) {
       return NextResponse.json({ success: false, message: 'Unauthorized: Admin authentication required.' }, { status: 401 });
     }
 
@@ -119,9 +117,7 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const cookieHeader = req.headers.get('cookie') || '';
-    const hasAdminCookie = cookieHeader.includes('mbm_admin_token=') || cookieHeader.includes('mbm_admin_authenticated=true');
-    if (!isAdminAuthorized(req) && !hasAdminCookie) {
+    if (!isAdminAuthorized(req)) {
       return NextResponse.json({ success: false, message: 'Unauthorized: Admin authentication required.' }, { status: 401 });
     }
 

@@ -211,9 +211,9 @@ let routingConfigHistory: Array<{ timestamp: string; config: RoutingConfig; chan
 // ----------------------------------------------------
 export const registeredCandidateShops: CandidateShop[] = [
   {
-    id: 'shop-rch-01',
-    name: 'Sharma Retail Store',
-    code: 'MBM-RCH-SHARMA',
+    id: 'MBM-SHP-834001-23',
+    name: 'Test Store',
+    code: 'MBM-SHP-834001-23',
     status: 'ACTIVE',
     kycStatus: 'VERIFIED',
     geo: { lat: 23.3441, lng: 85.3096 }, // Main Road / Ranchi Central
@@ -224,74 +224,22 @@ export const registeredCandidateShops: CandidateShop[] = [
     holidays: [],
     deliveryCapability: 'OWN_RIDER',
     capacityPerDay: 120,
-    ordersToday: 42,
-    pendingAcceptance: 1,
-    pickingCount: 2,
-    trustScore: 4.8,
-    ratingAvg: 4.6,
-    acceptanceRate30d: 0.96,
-    onTimeRate30d: 0.94,
-    serviceablePincodes: ['834001', '834002', '834008', '834005'],
-    hostedSellerIds: ['seller-shg-01', 'seller-shg-02'],
-    lastOrderAt: new Date(Date.now() - 3600000 * 4).toISOString(), // 4h ago
-    createdAt: '2025-01-10T00:00:00Z',
-  },
-  {
-    id: 'shop-rch-02',
-    name: 'Gupta Super Grocery Mart',
-    code: 'MBM-RCH-GUPTA',
-    status: 'ACTIVE',
-    kycStatus: 'VERIFIED',
-    geo: { lat: 23.3550, lng: 85.3180 }, // Harmu Housing Colony
-    deliveryRadiusKm: 6.0,
-    operatingHours: {
-      all: { open: '08:00', close: '22:00' }
-    },
-    holidays: [],
-    deliveryCapability: 'PLATFORM_RIDER',
-    capacityPerDay: 100,
-    ordersToday: 28,
+    ordersToday: 0,
     pendingAcceptance: 0,
-    pickingCount: 1,
-    trustScore: 4.4,
-    ratingAvg: 4.3,
-    acceptanceRate30d: 0.91,
-    onTimeRate30d: 0.89,
-    serviceablePincodes: ['834001', '834002', '834004', '834012'],
-    hostedSellerIds: ['seller-shg-03'],
-    lastOrderAt: new Date(Date.now() - 3600000 * 36).toISOString(), // 36h ago (1.5 days)
-    createdAt: '2025-03-15T00:00:00Z',
-  },
-  {
-    id: 'shop-rch-03',
-    name: 'Verma Daily Mart & Bachat Kendra',
-    code: 'MBM-RCH-VERMA',
-    status: 'ACTIVE',
-    kycStatus: 'VERIFIED',
-    geo: { lat: 23.3320, lng: 85.3250 }, // Doranda Bazar
-    deliveryRadiusKm: 4.5,
-    operatingHours: {
-      all: { open: '08:30', close: '21:30' }
-    },
-    holidays: [],
-    deliveryCapability: 'OWN_RIDER',
-    capacityPerDay: 90,
-    ordersToday: 65,
-    pendingAcceptance: 2,
-    pickingCount: 3,
-    trustScore: 4.7,
-    ratingAvg: 4.8,
-    acceptanceRate30d: 0.88,
-    onTimeRate30d: 0.85,
-    serviceablePincodes: ['834001', '834002', '834003'],
+    pickingCount: 0,
+    trustScore: 5.0,
+    ratingAvg: 5.0,
+    acceptanceRate30d: 1.0,
+    onTimeRate30d: 1.0,
+    serviceablePincodes: ['834001', '834002', '834008', '834005'],
     hostedSellerIds: [],
-    lastOrderAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-    createdAt: '2025-06-20T00:00:00Z',
+    lastOrderAt: new Date(Date.now() - 3600000 * 4).toISOString(),
+    createdAt: '2026-11-18T08:00:00.000Z',
   },
   {
-    id: 'shop-rch-04',
-    name: 'Jharkhand Mahila SHG Producer Hub',
-    code: 'MBM-RCH-SHG-HUB',
+    id: 'MBM-SHP-834006-03',
+    name: 'Chotanagpur Tribal & Retail Hub',
+    code: 'MBM-SHP-834006-03',
     status: 'ACTIVE',
     kycStatus: 'VERIFIED',
     geo: { lat: 23.3750, lng: 85.3120 }, // Kanke Road
@@ -302,7 +250,7 @@ export const registeredCandidateShops: CandidateShop[] = [
     holidays: [],
     deliveryCapability: 'OWN_RIDER',
     capacityPerDay: 80,
-    ordersToday: 12,
+    ordersToday: 0,
     pendingAcceptance: 0,
     pickingCount: 0,
     trustScore: 4.9,
@@ -311,8 +259,8 @@ export const registeredCandidateShops: CandidateShop[] = [
     onTimeRate30d: 0.95,
     serviceablePincodes: ['834001', '834006', '834008'],
     hostedSellerIds: ['seller-shg-01', 'seller-shg-02', 'seller-shg-03', 'seller-shg-04'],
-    lastOrderAt: new Date(Date.now() - 3600000 * 200).toISOString(), // > 8 days ago (Anti-starvation eligible!)
-    createdAt: '2026-01-01T00:00:00Z',
+    lastOrderAt: new Date(Date.now() - 3600000 * 4).toISOString(),
+    createdAt: '2026-11-14T11:30:00.000Z',
   },
   {
     id: 'shop-rch-05',
@@ -328,9 +276,9 @@ export const registeredCandidateShops: CandidateShop[] = [
     holidays: [],
     deliveryCapability: 'PLATFORM_RIDER',
     capacityPerDay: 300,
-    ordersToday: 110,
-    pendingAcceptance: 1,
-    pickingCount: 4,
+    ordersToday: 0,
+    pendingAcceptance: 0,
+    pickingCount: 0,
     trustScore: 4.9,
     ratingAvg: 4.7,
     acceptanceRate30d: 0.99,
@@ -346,28 +294,13 @@ export const registeredCandidateShops: CandidateShop[] = [
 // SEED SHOP LISTINGS (Catalog pricing & on-hand inventory)
 // ----------------------------------------------------
 export const registeredShopListings: ShopItemListing[] = [
-  // Sharma Retail Store
-  { shopId: 'shop-rch-01', skuId: 'MB-GRO-AASH-5K', skuCode: 'MB-GRO-AASH-5K', productName: 'Aashirvaad Shudh Chakki Atta 5kg', price: 245, stockOnHand: 45, stockReserved: 2, status: 'LIVE', hasValidBatch: true },
-  { shopId: 'shop-rch-01', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 155, stockOnHand: 30, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-  { shopId: 'shop-rch-01', skuId: 'MB-SHG-AMLA-500G', skuCode: 'MB-SHG-AMLA-500G', productName: 'Organic Amla & Mango Murabba 500g', price: 175, stockOnHand: 18, stockReserved: 1, status: 'LIVE', hasValidBatch: true },
-  { shopId: 'shop-rch-01', skuId: 'MB-DAL-TOOR-1K', skuCode: 'MB-DAL-TOOR-1K', productName: 'Tata Sampann Unpolished Toor Dal 1kg', price: 180, stockOnHand: 25, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-
-  // Gupta Super Grocery
-  { shopId: 'shop-rch-02', skuId: 'MB-GRO-AASH-5K', skuCode: 'MB-GRO-AASH-5K', productName: 'Aashirvaad Shudh Chakki Atta 5kg', price: 242, stockOnHand: 20, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-  { shopId: 'shop-rch-02', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 152, stockOnHand: 15, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-  { shopId: 'shop-rch-02', skuId: 'MB-DAL-TOOR-1K', skuCode: 'MB-DAL-TOOR-1K', productName: 'Tata Sampann Unpolished Toor Dal 1kg', price: 178, stockOnHand: 12, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-
-  // Verma Daily Mart
-  { shopId: 'shop-rch-03', skuId: 'MB-GRO-AASH-5K', skuCode: 'MB-GRO-AASH-5K', productName: 'Aashirvaad Shudh Chakki Atta 5kg', price: 248, stockOnHand: 15, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-  { shopId: 'shop-rch-03', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 158, stockOnHand: 8, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-
-  // Jharkhand Mahila SHG Producer Hub
-  { shopId: 'shop-rch-04', skuId: 'MB-SHG-AMLA-500G', skuCode: 'MB-SHG-AMLA-500G', productName: 'Organic Amla & Mango Murabba 500g', price: 165, stockOnHand: 60, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-  { shopId: 'shop-rch-04', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 160, stockOnHand: 20, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
+  // Chotanagpur Tribal & Retail Hub
+  { shopId: 'MBM-SHP-834006-03', skuId: 'MB-SHG-AMLA-500G', skuCode: 'MB-SHG-AMLA-500G', productName: 'Organic Amla & Mango Murabba 500g', price: 165, stockOnHand: 60, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
+  { shopId: 'MBM-SHP-834006-03', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 160, stockOnHand: 20, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
 
   // Ranchi Central Dark Store
-  { shopId: 'shop-rch-05', skuId: 'MB-GRO-AASH-5K', skuCode: 'MB-GRO-AASH-5K', productName: 'Aashirvaad Shudh Chakki Atta 5kg', price: 240, stockOnHand: 120, stockReserved: 5, status: 'LIVE', hasValidBatch: true },
-  { shopId: 'shop-rch-05', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 150, stockOnHand: 90, stockReserved: 2, status: 'LIVE', hasValidBatch: true },
+  { shopId: 'shop-rch-05', skuId: 'MB-GRO-AASH-5K', skuCode: 'MB-GRO-AASH-5K', productName: 'Aashirvaad Shudh Chakki Atta 5kg', price: 240, stockOnHand: 120, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
+  { shopId: 'shop-rch-05', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 150, stockOnHand: 90, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
   { shopId: 'shop-rch-05', skuId: 'MB-SHG-AMLA-500G', skuCode: 'MB-SHG-AMLA-500G', productName: 'Organic Amla & Mango Murabba 500g', price: 170, stockOnHand: 40, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
   { shopId: 'shop-rch-05', skuId: 'MB-DAL-TOOR-1K', skuCode: 'MB-DAL-TOOR-1K', productName: 'Tata Sampann Unpolished Toor Dal 1kg', price: 175, stockOnHand: 80, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
 ];

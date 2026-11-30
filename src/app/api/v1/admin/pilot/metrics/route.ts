@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
+import { isAdminAuthorized } from '@/lib/securityUtils';
 
-export async function GET() {
+export async function GET(req: Request) {
+  if (!isAdminAuthorized(req)) {
+    return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
+  }
   const pilotData = {
     city: 'Ranchi, Jharkhand',
     durationDays: 90,

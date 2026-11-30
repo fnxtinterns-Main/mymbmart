@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { CartItem } from '@/lib/types';
 import { getStoredUserSession } from '@/lib/userSession';
+import { getSelectedStore } from '@/lib/selectedStore';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -116,6 +117,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const handlePlaceOrder = async () => {
     setIsCheckingOut(true);
     const session = getStoredUserSession();
+    const activeStore = getSelectedStore();
     try {
       const res = await fetch('/api/checkout/place-order', {
         method: 'POST',
@@ -125,6 +127,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             productId: ci.product.id,
             quantity: ci.quantity,
           })),
+          storeId: activeStore?.shopId || undefined,
+          shopId: activeStore?.shopId || undefined,
           customerName: session.user?.name || 'Customer',
           customerPhone: session.user?.phone || '+91 98015 06511',
           customerEmail: session.user?.email || '',

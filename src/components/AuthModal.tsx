@@ -261,6 +261,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     try {
       const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
+      if (!clientId) {
+        setSocialLoading(null);
+        setErrorMsg('Google Sign-In is not configured yet (missing NEXT_PUBLIC_GOOGLE_CLIENT_ID). Please sign in using Email OTP.');
+        return;
+      }
 
       // 1. Ensure Google Identity Services script is loaded
       let google = (window as any).google;
@@ -292,19 +297,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           callback: async (tokenResponse: any) => {
             if (tokenResponse && tokenResponse.access_token) {
               try {
-                const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                  headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-                });
-                const googleUser = await userInfoRes.json();
-                if (googleUser && googleUser.email) {
-                  await completeSocialLogin('/api/auth/google', { user: googleUser });
-                } else {
-                  setSocialLoading(null);
-                  setErrorMsg('Failed to read Google profile data.');
-                }
-              } catch (fetchErr) {
+                await completeSocialLogin('/api/auth/google', { accessToken: tokenResponse.access_token });
+              } catch {
                 setSocialLoading(null);
-                setErrorMsg('Failed to retrieve Google profile details.');
+                setErrorMsg('Failed to complete Google authentication.');
               }
             } else {
               setSocialLoading(null);

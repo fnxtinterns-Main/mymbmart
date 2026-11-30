@@ -350,7 +350,8 @@ export default function ShopPartnerPortalPage() {
 
   const refreshStoreOrders = async () => {
     try {
-      const res = await fetch('/api/store/orders');
+      const qs = partner?.shopId ? `?shopId=${encodeURIComponent(partner.shopId)}` : '';
+      const res = await fetch(`/api/store/orders${qs}`);
       const data = await res.json();
       if (data.success && Array.isArray(data.orders)) {
         if (initialOrdersLoadedRef.current) {
@@ -397,7 +398,7 @@ export default function ShopPartnerPortalPage() {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [soundAlertsEnabled]);
+  }, [soundAlertsEnabled, partner?.shopId]);
 
   const handleOrderStatusUpdate = async (orderId: string, action: string, extra: any = {}) => {
     try {
@@ -1864,15 +1865,18 @@ export default function ShopPartnerPortalPage() {
                           onChange={(e) => setSingleProduct({ ...singleProduct, category: e.target.value })}
                           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 bg-white"
                         >
-                          <option value="Groceries">Groceries & Staples (Atta, Rice, Dal, Oil)</option>
-                          <option value="Dairy & Bakery">Dairy & Bakery (Milk, Paneer, Bread, Eggs)</option>
+                          <option value="Groceries">Groceries & Staples</option>
                           <option value="Fruits & Vegetables">Fruits & Vegetables</option>
-                          <option value="FMCG">FMCG & Packaged Snacks (Biscuits, Noodles, Tea)</option>
-                          <option value="Spices">Spices & Seasonings</option>
-                          <option value="SHG Specials">SHG Specials (Tribal Honey, Organic Goods)</option>
-                          <option value="Consumables">Personal Care & Hygiene</option>
+                          <option value="Dairy & Bakery">Dairy Products</option>
+                          <option value="FMCG">FMCG & Foods</option>
+                          <option value="Consumables">Consumables & Care</option>
                           <option value="Stationery">Stationery & Office</option>
+                          <option value="Bullion">Bullion (Gold & Silver)</option>
+                          <option value="SHG Specials">SHG Handcrafted</option>
+                          <option value="Spices">Pure Spices & Oils</option>
                           <option value="Home & Kitchen">Home & Kitchen</option>
+                          <option value="Electronics">Electronics</option>
+                          <option value="Clothing">Clothing</option>
                         </select>
                       </div>
 

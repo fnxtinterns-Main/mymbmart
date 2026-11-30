@@ -8,6 +8,7 @@
     "dev:turbopack": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
+    "postinstall": "prisma generate",
     "lint": "next lint",
     "test": "tsc --noEmit && npm run test:1000",
     "test:1000": "node scripts/run-1000-tests.mjs",

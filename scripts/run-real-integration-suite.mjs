@@ -10,7 +10,7 @@
 import { shopPartnerStore } from '../src/lib/shopPartnerStore.ts';
 import { ordersStore, addOrder, updateOrderStatus, VALID_ORDER_TRANSITIONS } from '../src/lib/ordersStore.ts';
 import { verifyWebhookSignature, maskPII, calculateSplitPayment, isCartAbandoned, processReturnRequest } from '../src/lib/securityUtils.ts';
-import { getCatalogProducts } from '../src/lib/catalog.ts';
+import { getCatalogProducts, addCatalogProducts, updateCatalogProductStock } from '../src/lib/catalog.ts';
 import crypto from 'crypto';
 
 let totalTests = 0;
@@ -266,12 +266,29 @@ assert(isCartAbandoned(oldActivity) === true, 'Real securityUtils: 26-hour idle 
 console.log('▶ [5/5] Testing REAL catalog products & stock...');
 
 const liveProducts = getCatalogProducts();
-assert(liveProducts.length > 0, 'Real catalog: Returns live seeded product catalog');
+assert(Array.isArray(liveProducts), 'Real catalog: Returns product catalog array');
 
-const sunflowerOil = liveProducts.find((p) => p.id === 'p-1' || p.name.includes('Sunflower Oil'));
-assert(sunflowerOil !== undefined, 'Real catalog: Sunflower oil product exists in live catalog');
-assert(sunflowerOil.mrp > sunflowerOil.bachatPrice, 'Real catalog: Bachat price is strictly lower than MRP (savings guaranteed)');
-assert(sunflowerOil.cashbackAmount > 0, 'Real catalog: Products feature active earnable cashback');
+await addCatalogProducts([
+  {
+    id: 'test-prod-1',
+    name: 'Test Catalog Item',
+    category: 'Groceries',
+    unit: '1 kg',
+    mrp: 120,
+    bachatPrice: 100,
+    discountPercent: 17,
+    cashbackAmount: 5,
+    referralRewardAmount: 2,
+    image: '/images/LOgo.jpeg',
+    isSHG: false,
+    inStock: true,
+  },
+]);
+const addedItem = getCatalogProducts().find((p) => p.id === 'test-prod-1');
+assert(addedItem !== undefined, 'Real catalog: Newly added product is available in live catalog');
+assert(addedItem.mrp > addedItem.bachatPrice, 'Real catalog: Bachat price is strictly lower than MRP');
+await updateCatalogProductStock('test-prod-1', 0);
+assert(addedItem.stockQuantity === 0 && addedItem.inStock === false, 'Real catalog: Zero stock marks item out of stock');
 
 // -----------------------------------------------------------------------------
 // SUMMARY & REPORT

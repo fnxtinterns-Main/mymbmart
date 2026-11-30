@@ -1,17 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getDeterministicReferralCode, getDeterministicMemberId } from '@/lib/userSession';
+import { getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const cookieHeader = req.headers.get('cookie') || '';
-    const cookies = Object.fromEntries(
-      cookieHeader.split('; ').map((c) => {
-        const [k, ...v] = c.split('=');
-        return [k, v.join('=')];
-      })
-    );
+    const authUser = getAuthenticatedCustomer(req);
 
     let activeUser = {
       name: 'Guest Member',
@@ -20,19 +15,14 @@ export async function GET(req: Request) {
       level: 'Silver',
     };
 
-    if (cookies.mbm_user_data) {
-      try {
-        const parsed = JSON.parse(decodeURIComponent(cookies.mbm_user_data));
-        if (parsed) {
-          const seed = parsed.email || parsed.phone || parsed.id || parsed.name || '';
-          activeUser = {
-            name: parsed.name || 'Member',
-            memberId: parsed.memberId || getDeterministicMemberId(seed),
-            referralCode: parsed.referralCode || getDeterministicReferralCode(seed),
-            level: parsed.level || 'Silver',
-          };
-        }
-      } catch {}
+    if (authUser) {
+      const seed = authUser.email || authUser.phone || authUser.userId || '';
+      activeUser = {
+        name: 'Member',
+        memberId: authUser.memberId || getDeterministicMemberId(seed),
+        referralCode: getDeterministicReferralCode(seed),
+        level: 'Silver',
+      };
     }
 
     const referralCode = activeUser.referralCode || 'MBM-GUEST';
@@ -53,14 +43,16 @@ export async function GET(req: Request) {
 
     let totalCommissionEarned = 0;
 
-    if (process.env.DATABASE_URL && (activeUser.referralCode || activeUser.memberId)) {
+    if (process.env.DATABASE_URL && authUser) {
       try {
         const { prisma } = await import('@/lib/prisma');
         const dbUser = await prisma.user.findFirst({
           where: {
             OR: [
-              ...(activeUser.referralCode ? [{ referralCode: activeUser.referralCode }] : []),
-              ...(activeUser.memberId ? [{ memberId: activeUser.memberId }] : []),
+              ...(authUser.userId ? [{ id: authUser.userId }] : []),
+              ...(authUser.memberId ? [{ memberId: authUser.memberId }] : []),
+              ...(authUser.phone ? [{ phone: authUser.phone }] : []),
+              ...(authUser.email ? [{ email: authUser.email }] : []),
             ]
           },
           include: {

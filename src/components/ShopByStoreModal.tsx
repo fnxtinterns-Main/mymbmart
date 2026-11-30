@@ -15,6 +15,13 @@ import {
 } from 'lucide-react';
 import { resolvePincodeCoords } from '@/lib/geoUtils';
 import { getStoredUserSession } from '@/lib/userSession';
+import {
+  getCachedStoresForCoords,
+  getSelectedStore,
+  setCachedStoresForCoords,
+  setSelectedStore,
+} from '@/lib/selectedStore';
+import { NearbyStoreMap } from '@/components/NearbyStoreMap';
 
 export interface NearbyStoreItem {
   shopId: string;
@@ -24,6 +31,8 @@ export interface NearbyStoreItem {
   pincode: string;
   latitude: number;
   longitude: number;
+  phone?: string | null;
+  openingHours?: string | null;
   businessType: string;
   listedProductCount?: number;
   samePincode?: boolean;
@@ -86,6 +95,10 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
   const [newAddress, setNewAddress] = useState('');
   const [newPincode, setNewPincode] = useState('');
   const [detectingGps, setDetectingGps] = useState(false);
+  const [radiusKm, setRadiusKm] = useState<number>(25);
+  const [highlightedStoreId, setHighlightedStoreId] = useState<string | null>(null);
+  const [gpsDenied, setGpsDenied] = useState(false);
+  const [activeOrderStoreId, setActiveOrderStoreId] = useState<string | null>(() => getSelectedStore()?.shopId || null);
 
   // Active rating or block sub-forms per store
   const [ratingTargetId, setRatingTargetId] = useState<string | null>(null);
@@ -120,7 +133,14 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
   const onStoresUpdatedRef = useRef(onStoresUpdated);
   onStoresUpdatedRef.current = onStoresUpdated;
 
-  const fetchStores = useCallback(async (loc: CustomerLocation) => {
+  const fetchStores = useCallback(async (loc: CustomerLocation, forceRefresh = false) => {
+    const cached = !forceRefresh ? getCachedStoresForCoords<NearbyStoreItem>(loc.latitude, loc.longitude) : null;
+    if (cached) {
+      setStores(cached);
+      onStoresUpdatedRef.current?.(cached, loc);
+      return;
+    }
+
     setLoading(true);
     try {
       const { userId } = getCurrentUserIdentity();
@@ -128,16 +148,21 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
         lat: String(loc.latitude),
         lng: String(loc.longitude),
         pincode: loc.pincode || '834001',
+        radiusKm: '50',
         userId,
       });
       const res = await fetch(`/api/stores?${params.toString()}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.stores)) {
+        setCachedStoresForCoords(loc.latitude, loc.longitude, data.stores);
         setStores(data.stores);
         onStoresUpdatedRef.current?.(data.stores, loc);
+      } else {
+        setActionMsg({ type: 'error', text: data.message || 'Unable to load nearby stores.' });
       }
     } catch (err) {
       console.error('Failed to fetch nearby stores:', err);
+      setActionMsg({ type: 'error', text: 'Network error while loading stores. Please try again.' });
     } finally {
       setLoading(false);
     }
@@ -147,6 +172,7 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
     if (isOpen) {
       const latest = getSavedCustomerLocation();
       setLocation(latest);
+      setActiveOrderStoreId(getSelectedStore()?.shopId || null);
       setActionMsg(null);
       fetchStores(latest);
     }
@@ -219,6 +245,7 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setDetectingGps(false);
+        setGpsDenied(false);
         saveAndReloadLocation({
           fullAddress: 'Current GPS Location',
           pincode: location.pincode,
@@ -229,7 +256,8 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
       },
       () => {
         setDetectingGps(false);
-        setActionMsg({ type: 'error', text: 'GPS access denied. Please enter your 6-digit pincode.' });
+        setGpsDenied(true);
+        setActionMsg({ type: 'error', text: 'GPS access denied. Search your address below or enter a 6-digit pincode.' });
       },
       { timeout: 6000 }
     );
@@ -324,17 +352,42 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
     } catch {}
   };
 
+  const visibleStores = stores.filter((st) => st.distanceKm <= radiusKm);
+
+  const handleChooseActiveStore = (st: NearbyStoreItem) => {
+    setSelectedStore({
+      shopId: st.shopId,
+      shopName: st.shopName,
+      address: st.address,
+      city: st.city,
+      pincode: st.pincode,
+      phone: st.phone,
+      openingHours: st.openingHours,
+      distanceKm: st.distanceKm,
+    });
+    setActiveOrderStoreId(st.shopId);
+    setActionMsg({ type: 'success', text: `Ordering from: ${st.shopName}` });
+  };
+
+  const handleOrderFromStore = (st: NearbyStoreItem) => {
+    handleChooseActiveStore(st);
+    onSelectStore(st);
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/shop')) {
+      window.location.href = `/shop?storeId=${encodeURIComponent(st.shopId)}`;
+    }
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Shop by Store"
+      aria-label="Find a Nearby Store"
       onClick={onClose}
-      className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-xs flex items-start justify-center pt-8 sm:pt-12 px-4 pb-6"
+      className="fixed inset-0 z-[110] bg-slate-900/60 backdrop-blur-xs flex items-start justify-center pt-6 sm:pt-10 px-4 pb-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-3xl w-full max-w-2xl max-h-[86vh] flex flex-col shadow-2xl border border-emerald-200 overflow-hidden"
+        className="bg-white rounded-3xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-emerald-200 overflow-hidden"
       >
         {/* Header */}
         <div className="bg-gradient-to-r from-[#064E3B] to-[#15803D] text-white px-6 py-4 flex items-center justify-between shrink-0">
@@ -417,6 +470,29 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
             </form>
           )}
 
+          {/* Radius Filter (cached client-side so radius switches never re-call Distance API) */}
+          <div className="flex items-center justify-between flex-wrap gap-2 pt-1">
+            <span className="text-[11px] font-bold text-slate-600">Search Radius:</span>
+            <div className="flex items-center gap-1.5" role="group" aria-label="Store search radius">
+              {[5, 10, 25, 50].map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-label={`Filter stores within ${r} km`}
+                  aria-pressed={radiusKm === r}
+                  onClick={() => setRadiusKm(r)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer ${
+                    radiusKm === r
+                      ? 'bg-[#064E3B] text-white'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400'
+                  }`}
+                >
+                  {r} km
+                </button>
+              ))}
+            </div>
+          </div>
+
           {actionMsg && (
             <div
               className={`p-2.5 rounded-xl text-xs font-bold flex items-center space-x-2 ${
@@ -435,27 +511,63 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
           )}
         </div>
 
-        {/* Store List */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3">
+        {/* Map + Store List (Map on top on mobile, side-by-side on desktop) */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-6">
+            <NearbyStoreMap
+              stores={visibleStores}
+              userCoords={{ latitude: location.latitude, longitude: location.longitude }}
+              selectedStoreId={highlightedStoreId}
+              activeOrderStoreId={activeOrderStoreId}
+              showPlacesFallback={gpsDenied}
+              onSelectMarker={(st) => setHighlightedStoreId(st.shopId)}
+              onChooseStore={handleChooseActiveStore}
+              onOrderFromHere={handleOrderFromStore}
+              onPlaceSelected={(coords) => {
+                setGpsDenied(false);
+                saveAndReloadLocation({
+                  fullAddress: coords.address || 'Selected Address',
+                  pincode: coords.pincode || location.pincode,
+                  latitude: Number(coords.latitude.toFixed(6)),
+                  longitude: Number(coords.longitude.toFixed(6)),
+                  label: coords.address || `Location (${coords.latitude.toFixed(3)}, ${coords.longitude.toFixed(3)})`,
+                });
+              }}
+            />
+          </div>
+
+          <div className="lg:col-span-6 space-y-3">
           {loading ? (
             <div className="text-center py-12 text-xs text-slate-500">Finding nearest partner stores...</div>
-          ) : stores.length === 0 ? (
+          ) : visibleStores.length === 0 ? (
             <div className="text-center py-10 px-6 rounded-2xl bg-slate-50 border border-dashed border-slate-200 space-y-2">
               <Store className="w-8 h-8 text-slate-400 mx-auto" />
               <h4 className="text-sm font-black text-slate-800">
                 We’re sorry, there are no partner stores nearby your location.
               </h4>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                No approved MegaBachatMart partner stores were found within 20 km of{' '}
-                <strong className="text-slate-700">{location.label}</strong>. Please change your location or pincode above to check another area.
+                No approved MegaBachatMart partner stores were found within {radiusKm} km of{' '}
+                <strong className="text-slate-700">{location.label}</strong>. Try increasing the radius or changing your location above.
               </p>
             </div>
           ) : (
-            stores.map((st, idx) => (
+            visibleStores.map((st, idx) => (
               <div
                 key={st.shopId}
-                className={`rounded-2xl border p-4 space-y-3 transition ${
-                  st.isBlocked
+                tabIndex={0}
+                role="button"
+                aria-label={`Focus ${st.shopName} on map`}
+                onClick={() => setHighlightedStoreId(st.shopId)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setHighlightedStoreId(st.shopId);
+                  }
+                }}
+                className={`rounded-2xl border p-4 space-y-3 transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-600 ${
+                  highlightedStoreId === st.shopId
+                    ? 'bg-emerald-50 border-emerald-600 shadow-md'
+                    : st.isBlocked
                     ? 'bg-rose-50/50 border-rose-200 opacity-85'
                     : idx === 0
                     ? 'bg-emerald-50/40 border-emerald-300 shadow-xs'
@@ -555,14 +667,35 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
                   </div>
 
                   {!st.isBlocked && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectStore(st)}
-                      className="inline-flex items-center space-x-1.5 bg-[#064E3B] hover:bg-emerald-950 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition cursor-pointer"
-                    >
-                      <span>Shop This Store</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={`Select ${st.shopName} as active store`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleChooseActiveStore(st);
+                        }}
+                        className={`inline-flex items-center space-x-1 text-xs font-extrabold px-3 py-2 rounded-xl transition cursor-pointer ${
+                          activeOrderStoreId === st.shopId
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-emerald-50 hover:bg-emerald-100 text-[#064E3B] border border-emerald-300'
+                        }`}
+                      >
+                        <span>{activeOrderStoreId === st.shopId ? 'Selected ✓' : 'Select this store'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Order from ${st.shopName}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOrderFromStore(st);
+                        }}
+                        className="inline-flex items-center space-x-1.5 bg-[#064E3B] hover:bg-emerald-950 text-white text-xs font-extrabold px-4 py-2 rounded-xl transition cursor-pointer"
+                      >
+                        <span>Order from here</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -640,6 +773,7 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
               </div>
             ))
           )}
+          </div>
         </div>
       </div>
     </div>

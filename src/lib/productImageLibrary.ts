@@ -218,6 +218,8 @@ export const CATEGORY_DEFAULT_IMAGES: Record<string, string> = {
   'Snacks & Pickles': 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?w=1200&auto=format&fit=crop&q=80',
   'Spices': 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=1200&auto=format&fit=crop&q=80',
   'Home & Kitchen': 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=1200&auto=format&fit=crop&q=80',
+  'Electronics': 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=1200&auto=format&fit=crop&q=80',
+  'Clothing': 'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=1200&auto=format&fit=crop&q=80',
 };
 
 // Global in-memory registry of custom uploaded photos mapped by:

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { getJwtSecret } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,8 +26,7 @@ export async function POST(req: Request) {
 
     const envAdminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
     const envAdminPin = (process.env.ADMIN_PIN || '').trim();
-    const isProd = process.env.NODE_ENV === 'production';
-    const JWT_SECRET = process.env.JWT_SECRET || 'megabachatmart-smartchain-secret-key-2026';
+    const JWT_SECRET = getJwtSecret();
 
     // Secure SHA-256 bootstrap hash prevents plaintext password exposure in Git
     // Hash corresponds to authorized administrator passcode
@@ -39,8 +39,13 @@ export async function POST(req: Request) {
       const matchEmail = cleanEmail === envAdminEmail;
       const matchPass = cleanPass.length === envAdminPin.length && crypto.timingSafeEqual(Buffer.from(cleanPass), Buffer.from(envAdminPin));
       isAuthorized = matchEmail && matchPass;
+    } else if (process.env.NODE_ENV === 'production' && process.env.E2E_TEST_MODE !== 'true') {
+      return NextResponse.json(
+        { success: false, error: 'Server authentication misconfigured: ADMIN_EMAIL and ADMIN_PIN are required in production.' },
+        { status: 500 }
+      );
     } else {
-      // Fallback verification if server environment variables failed to load
+      // Development fallback only when local env vars are unset
       const submittedHash = crypto.createHash('sha256').update(cleanPass).digest('hex');
       const matchEmail = cleanEmail === BOOTSTRAP_EMAIL;
       const matchPass = crypto.timingSafeEqual(Buffer.from(submittedHash), Buffer.from(BOOTSTRAP_HASH));

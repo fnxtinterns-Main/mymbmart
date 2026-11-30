@@ -117,6 +117,15 @@ export function getCatalogProducts(): any[] {
   return globalForCatalog.dynamicCatalogProducts;
 }
 
+export async function flushCatalogCache(): Promise<void> {
+  globalForCatalog.lastCatalogSyncAt = 0;
+  if (isRedisConfigured()) {
+    await redisSet('catalog:invalidated_at', Date.now()).catch((err) => {
+      console.warn('Catalog cache invalidation signal failed:', err);
+    });
+  }
+}
+
 export async function addCatalogProducts(newProducts: ProductItem[]): Promise<void> {
   const current = getCatalogProducts();
   newProducts.forEach((np) => {
@@ -148,6 +157,7 @@ export async function addCatalogProducts(newProducts: ProductItem[]): Promise<vo
   });
 
   // 1. Sync to Redis cache
+  globalForCatalog.lastCatalogSyncAt = 0;
   if (isRedisConfigured()) {
     await redisSet('catalog:custom_products', current).catch(() => {});
   }
@@ -155,13 +165,26 @@ export async function addCatalogProducts(newProducts: ProductItem[]): Promise<vo
   // 2. Persist to PostgreSQL permanent database
   try {
     const { prisma } = await import('./prisma');
-    let defaultCat = await prisma.category.findFirst();
-    if (!defaultCat) {
-      defaultCat = await prisma.category.create({
-        data: { name: 'Groceries', slug: 'groceries' },
-      });
-    }
+    const categoryIdBySlug = new Map<string, string>();
     for (const np of newProducts) {
+      const catName = (np.category || 'Groceries').trim() || 'Groceries';
+      const catSlug =
+        catName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || 'groceries';
+
+      let resolvedCatId = categoryIdBySlug.get(catSlug);
+      if (!resolvedCatId) {
+        const catRecord = await prisma.category.upsert({
+          where: { slug: catSlug },
+          update: { name: catName },
+          create: { name: catName, slug: catSlug },
+        });
+        resolvedCatId = catRecord.id;
+        categoryIdBySlug.set(catSlug, resolvedCatId);
+      }
+
       const skuCode = `MBM-SKU-${np.id.toUpperCase()}`;
       const qty =
         typeof (np as any).stockQuantity === 'number'
@@ -173,6 +196,7 @@ export async function addCatalogProducts(newProducts: ProductItem[]): Promise<vo
         where: { sku: skuCode },
         update: {
           name: np.name,
+          categoryId: resolvedCatId,
           mrp: np.mrp,
           bachatPrice: np.bachatPrice,
           imageUrl: np.image,
@@ -184,7 +208,7 @@ export async function addCatalogProducts(newProducts: ProductItem[]): Promise<vo
           sku: skuCode,
           name: np.name,
           slug: `prod-${np.id.toLowerCase()}-${Date.now().toString().slice(-4)}`,
-          categoryId: defaultCat.id,
+          categoryId: resolvedCatId,
           unit: np.unit || '1 Unit',
           mrp: np.mrp,
           bachatPrice: np.bachatPrice,

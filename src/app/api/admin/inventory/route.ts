@@ -84,10 +84,6 @@ export async function POST(req: Request) {
   }
 
   try {
-    if (!isAdminAuthorized(req)) {
-      return NextResponse.json({ success: false, message: 'Unauthorized: Admin authentication required.' }, { status: 401 });
-    }
-
     const body = await req.json();
     const { action } = body;
 

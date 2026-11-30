@@ -25,6 +25,7 @@ import {
   getSavedCustomerLocation,
 } from '@/components/ShopByStoreModal';
 import { getStoredUserSession } from '@/lib/userSession';
+import { getSelectedStore, setSelectedStore } from '@/lib/selectedStore';
 
 interface StoreCatalogProps {
   products: ProductItem[];
@@ -74,6 +75,7 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
       const catParam = params.get('cat');
       const qParam = params.get('q');
       const storeParam = params.get('store');
+      const storeIdParam = params.get('storeId');
       if (catParam) {
         setSelectedFilter(catParam);
       }
@@ -82,6 +84,29 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
       }
       if (storeParam) {
         setSelectedStoreName(storeParam);
+      }
+      const savedStore = getSelectedStore();
+      if (savedStore && !storeParam) {
+        setSelectedStoreName(savedStore.shopName);
+      }
+      if (storeIdParam) {
+        fetch(`/api/stores/${encodeURIComponent(storeIdParam)}`)
+          .then((r) => r.json())
+          .then((d) => {
+            if (d?.success && d?.store) {
+              setSelectedStore({
+                shopId: d.store.shopId,
+                shopName: d.store.shopName,
+                address: d.store.address,
+                city: d.store.city,
+                pincode: d.store.pincode,
+                phone: d.store.phone,
+                openingHours: d.store.openingHours,
+              });
+              setSelectedStoreName(d.store.shopName);
+            }
+          })
+          .catch(() => {});
       }
     }
   }, []);
@@ -118,14 +143,22 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
     const onLocUpdate = (e: any) => {
       syncNearbyStores(e?.detail);
     };
+    const onStoreSelected = (e: any) => {
+      const store = e?.detail;
+      setSelectedStoreName(store?.shopName || null);
+    };
     window.addEventListener('mbm_location_updated', onLocUpdate);
-    return () => window.removeEventListener('mbm_location_updated', onLocUpdate);
+    window.addEventListener('mbm_store_selected', onStoreSelected);
+    return () => {
+      window.removeEventListener('mbm_location_updated', onLocUpdate);
+      window.removeEventListener('mbm_store_selected', onStoreSelected);
+    };
   }, []);
 
   const filterTabs = [
     { id: 'All', label: 'All Products', icon: '🛍️' },
     { id: 'QUICK', label: '⚡ 20-Min Quick', icon: '⚡' },
-    { id: 'Groceries', label: 'Grocers & Staples', icon: '🌾' },
+    { id: 'Groceries', label: 'Groceries & Staples', icon: '🌾' },
     { id: 'Fruits & Vegetables', label: 'Fruits & Vegetables', icon: '🥦' },
     { id: 'Dairy & Bakery', label: 'Dairy Products', icon: '🥛' },
     { id: 'FMCG', label: 'FMCG & Foods', icon: '🍿' },
@@ -135,6 +168,8 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
     { id: 'SHG Specials', label: 'SHG Handcrafted', icon: '🍯' },
     { id: 'Spices', label: 'Pure Spices & Oils', icon: '🌶️' },
     { id: 'Home & Kitchen', label: 'Home & Kitchen', icon: '🍳' },
+    { id: 'Electronics', label: 'Electronics', icon: '📱' },
+    { id: 'Clothing', label: 'Clothing', icon: '👕' },
     { id: 'MARKETPLACE', label: '📦 Marketplace (2-4 Days)', icon: '📦' },
   ];
 
@@ -347,7 +382,33 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
       )}
 
       <div className="w-[94%] sm:w-[92%] md:w-[90%] max-w-[80rem] mx-auto space-y-[1.5rem] sm:space-y-[2rem]">
-        
+        {selectedStoreName && (
+          <div className="bg-[#064E3B] text-white px-4 py-2.5 rounded-2xl shadow-sm flex items-center justify-between gap-3">
+            <div className="flex items-center space-x-2 text-xs sm:text-sm font-bold min-w-0">
+              <Store className="w-4 h-4 text-amber-300 shrink-0" />
+              <span className="truncate">Ordering from: <strong className="text-amber-300">{selectedStoreName}</strong></span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-label="Change selected store"
+                onClick={() => setIsShopByStoreOpen(true)}
+                className="text-[11px] font-extrabold bg-white/15 hover:bg-white/25 px-3 py-1 rounded-xl transition cursor-pointer"
+              >
+                Change Store
+              </button>
+              <button
+                type="button"
+                aria-label="Clear selected store"
+                onClick={() => setSelectedStore(null)}
+                className="text-[11px] font-bold text-emerald-200 hover:text-white px-2 py-1 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Blinkit Delivery Bar (Location + Speed + Dark Store Hub) */}
         <div className="w-[100%] bg-white rounded-[1.5rem] p-[1rem] sm:p-[1.25rem] border-[1px] border-emerald-100 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-[1rem]">
           <div className="flex items-center space-x-3.5">

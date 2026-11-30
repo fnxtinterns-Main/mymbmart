@@ -52,6 +52,8 @@ export type ProductCategory =
   | 'Spices' 
   | 'Daily Essentials' 
   | 'Home & Kitchen'
+  | 'Electronics'
+  | 'Clothing'
   | string;
 
 export interface ProductItem {

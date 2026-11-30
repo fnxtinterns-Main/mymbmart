@@ -108,6 +108,8 @@ export async function GET(req: Request) {
           pincode,
           latitude: coords.latitude,
           longitude: coords.longitude,
+          phone: acc.phone || null,
+          openingHours: (acc as any).openingHours || '08:00 AM – 10:00 PM',
           businessType: acc.businessType,
           listedProductCount: listedCount,
           avgRating: stats ? Number((stats.sum / stats.count).toFixed(1)) : 0,
@@ -158,17 +160,20 @@ export async function GET(req: Request) {
       });
     }
 
-    // Pre-filter within 35 km via fast Haversine and cap at 25 for Google Distance Matrix API limits
+    const requestedRadius = Number(searchParams.get('radiusKm') || '25');
+    const radiusKm = Number.isFinite(requestedRadius) ? Math.min(50, Math.max(5, requestedRadius)) : 25;
+
+    // Pre-filter within 50 km via fast Haversine and cap at 20 for Google Distance Matrix billing guardrail
     const preFiltered = candidateStores
       .map((st) => ({
         store: st,
         approxKm: haversineDistanceKm(userLat, userLng, st.latitude, st.longitude),
       }))
-      .filter((item) => item.approxKm <= 35)
+      .filter((item) => item.approxKm <= 50)
       .sort((a, b) => a.approxKm - b.approxKm)
-      .slice(0, 25);
+      .slice(0, 20);
 
-    const targetStores = preFiltered.length > 0 ? preFiltered.map((p) => p.store) : candidateStores.slice(0, 25);
+    const targetStores = preFiltered.length > 0 ? preFiltered.map((p) => p.store) : candidateStores.slice(0, 20);
 
     const distances = await getGoogleMapsDistances(
       userLat,
@@ -186,7 +191,7 @@ export async function GET(req: Request) {
         distanceSource: distances[idx]?.source || 'gps_haversine',
         googleMapsUrl: getGoogleMapsDirectionsUrl(userLat, userLng, st.latitude, st.longitude),
       }))
-      .filter((st) => st.distanceKm <= 20 || (st.samePincode && st.distanceKm <= 25))
+      .filter((st) => st.distanceKm <= radiusKm || (st.samePincode && st.distanceKm <= Math.max(radiusKm, 25)))
       .sort((a, b) => {
         if (a.samePincode !== b.samePincode) return a.samePincode ? -1 : 1;
         return a.distanceKm - b.distanceKm;

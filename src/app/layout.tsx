@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import { WebMcpAgentRegistry } from '@/components/WebMcpAgentRegistry';
 import { PageLoader } from '@/components/PageLoader';
+import { PwaUpdater } from '@/components/PwaUpdater';
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mymbmart.com"),
@@ -317,6 +318,7 @@ export default function RootLayout({
           <PageLoader />
         </Suspense>
         <WebMcpAgentRegistry />
+        <PwaUpdater />
         {children}
       </body>
     </html>

@@ -165,12 +165,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ success: false, message: 'File parameter is required.' }, { status: 400 });
     }
 
-    const cookieHeader = req.headers.get('cookie') || '';
-    const hasAdminCookie =
-      cookieHeader.includes('mbm_admin_token=') ||
-      cookieHeader.includes('mbm_admin_authenticated=true');
-
-    if (!isAdminAuthorized(req) && !hasAdminCookie) {
+    if (!isAdminAuthorized(req)) {
       return NextResponse.json({ success: false, message: 'Unauthorized. KYC documents are restricted to Admin.' }, { status: 401 });
     }
 

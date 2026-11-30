@@ -6,7 +6,7 @@ import '@/lib/envConfig';
 import crypto from 'crypto';
 import type { ProductItem } from './types';
 import { inventoryStore } from './inventoryStore';
-import { addCatalogProducts, getCatalogProducts } from './catalog';
+import { addCatalogProducts, flushCatalogCache, getCatalogProducts } from './catalog';
 import { productImageLibrary } from './productImageLibrary';
 import { redisGet, redisSet, isRedisConfigured } from './redis';
 
@@ -142,64 +142,6 @@ const INITIAL_APPLICATIONS: ShopApplication[] = [
     generatedPassword: 'MBM#Test001@2026',
     dispatchedAt: '2026-11-18T08:01:00.000Z',
     dispatchChannels: ['WHATSAPP', 'EMAIL'],
-  },
-  {
-    id: 'app-rch-081',
-    applicationNumber: 'APP-RCH-2026-081',
-    shopName: 'Gupta Daily Grocery & General Store',
-    ownerName: 'Rajesh Gupta',
-    phone: '9876543210',
-    email: 'guptaretailranchi@gmail.com',
-    address: 'Shop #14, Main Road, Near Overbridge, Hindpiri',
-    city: 'Ranchi',
-    state: 'Jharkhand',
-    pincode: '834001',
-    businessType: 'KIRANA_GENERAL',
-    yearsInBusiness: 12,
-    fssaiNumber: '11521018000456',
-    tradeLicenseNumber: 'RMC/TL/2024/9912',
-    gstin: '20AAACG0123M1Z5',
-    panNumber: 'ABCDE1234F',
-    bankName: 'State Bank of India - Main Branch Ranchi',
-    bankAccountNumber: '34891029481',
-    ifscCode: 'SBIN0000167',
-    documents: {
-      tradeLicenseUrl: 'https://images.unsplash.com/photo-1607344645866-009c320c5ab8?w=800&auto=format&fit=crop&q=80',
-      fssaiCertUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=800&auto=format&fit=crop&q=80',
-      panCardUrl: 'https://images.unsplash.com/photo-1554224154-26032ffc0d07?w=800&auto=format&fit=crop&q=80',
-      storePhotoUrl: 'https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=800&auto=format&fit=crop&q=80',
-    },
-    status: 'PENDING_REVIEW',
-    submittedAt: '2026-11-15T10:30:00.000Z',
-  },
-  {
-    id: 'app-rch-082',
-    applicationNumber: 'APP-RCH-2026-082',
-    shopName: 'Verma Super Bazaar & Daily Needs',
-    ownerName: 'Vikram Verma',
-    phone: '9835123456',
-    email: 'vermasuperbazaar@yahoo.com',
-    address: 'Plot 42, Circular Road, Lalpur Chowk',
-    city: 'Ranchi',
-    state: 'Jharkhand',
-    pincode: '834001',
-    businessType: 'SUPERMARKET',
-    yearsInBusiness: 7,
-    fssaiNumber: '11523019000892',
-    tradeLicenseNumber: 'RMC/TL/2025/3341',
-    gstin: '20BBBPV5432N1Z8',
-    panNumber: 'BBBPV5432N',
-    bankName: 'Punjab National Bank - Lalpur',
-    bankAccountNumber: '0987110023415',
-    ifscCode: 'PUNB0098700',
-    documents: {
-      tradeLicenseUrl: 'https://images.unsplash.com/photo-1607344645866-009c320c5ab8?w=800&auto=format&fit=crop&q=80',
-      fssaiCertUrl: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=800&auto=format&fit=crop&q=80',
-      panCardUrl: 'https://images.unsplash.com/photo-1554224154-26032ffc0d07?w=800&auto=format&fit=crop&q=80',
-      storePhotoUrl: 'https://images.unsplash.com/photo-1534723452862-4c874018d66d?w=800&auto=format&fit=crop&q=80',
-    },
-    status: 'PENDING_REVIEW',
-    submittedAt: '2026-11-15T14:15:00.000Z',
   },
   {
     id: 'app-rch-080',
@@ -657,6 +599,25 @@ Congratulations! Your store *${app.shopName}* has been officially approved as a 
     return { success: true, message: `Application ${app.applicationNumber} has been rejected.`, application: app };
   }
 
+  /** Returns all active sibling branch shopIds sharing the same brand and owner contact as shopId. */
+  public getSiblingShopIds(shopId: string): Set<string> {
+    const ids = new Set<string>([shopId]);
+    const current = this.accounts.find((a) => a.shopId === shopId);
+    if (!current) return ids;
+    const normName = (current.shopName || '').trim().toLowerCase();
+    const normPhone = (current.phone || '').replace(/\D/g, '').slice(-10);
+    const normEmail = (current.email || '').trim().toLowerCase();
+    for (const a of this.accounts) {
+      if ((a.shopName || '').trim().toLowerCase() !== normName) continue;
+      const p = (a.phone || '').replace(/\D/g, '').slice(-10);
+      const e = (a.email || '').trim().toLowerCase();
+      if ((normPhone && p === normPhone) || (normEmail && e === normEmail)) {
+        ids.add(a.shopId);
+      }
+    }
+    return ids;
+  }
+
   // Authenticate shop partner by Store ID, Phone, or Email
   public authenticateShop(identifier: string, password: string): ShopPartnerAccount | null {
     const cleanId = identifier.trim().toLowerCase();
@@ -1046,9 +1007,10 @@ Congratulations! Your store *${app.shopName}* has been officially approved as a 
       }
     }
 
-    // Automatically inject all created products into live storefront catalog
+    // Automatically inject all created products into live storefront catalog and evict stale cache
     if (createdProducts.length > 0) {
       addCatalogProducts(createdProducts);
+      flushCatalogCache().catch(() => {});
     }
 
     // Update merchant account stats

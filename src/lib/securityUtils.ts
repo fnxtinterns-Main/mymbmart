@@ -159,3 +159,40 @@ export function isAdminAuthorized(req: Request): boolean {
   return false;
 }
 
+export interface AuthenticatedCustomer {
+  userId?: string;
+  memberId?: string;
+  phone?: string;
+  email?: string;
+  role?: string;
+}
+
+/**
+ * Extracts and cryptographically verifies the signed customer JWT from mbm_session cookie or Bearer header.
+ * Never trusts client-writable mbm_user_data cookies.
+ */
+export function getAuthenticatedCustomer(req: Request): AuthenticatedCustomer | null {
+  const cookieHeader = req.headers.get('cookie') || '';
+  const authHeader = req.headers.get('authorization') || '';
+  const sessionMatch = cookieHeader.match(/mbm_session=([^;]+)/);
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+  const token = sessionMatch?.[1] || bearer;
+  if (!token) return null;
+
+  try {
+    const decoded: any = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
+    if (!decoded || (!decoded.userId && !decoded.memberId && !decoded.phone && !decoded.email)) {
+      return null;
+    }
+    return {
+      userId: decoded.userId,
+      memberId: decoded.memberId,
+      phone: decoded.phone,
+      email: decoded.email,
+      role: decoded.role,
+    };
+  } catch {
+    return null;
+  }
+}
+

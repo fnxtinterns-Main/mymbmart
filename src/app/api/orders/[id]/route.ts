@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getOrderByIdAsync } from '@/lib/ordersStore';
-import { isAdminAuthorized } from '@/lib/securityUtils';
+import { isAdminAuthorized, getJwtSecret } from '@/lib/securityUtils';
 import jwt from 'jsonwebtoken';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +40,7 @@ export async function GET(
     // Verify caller ownership or staff/admin privileges
     const cookieHeader = req.headers.get('cookie') || '';
     const authHeader = req.headers.get('authorization') || '';
-    const JWT_SECRET = process.env.JWT_SECRET || 'megabachatmart-smartchain-secret-key-2026';
+    const JWT_SECRET = getJwtSecret();
 
     let callerUserId: string | null = null;
     let isStaffOrAdmin = isAdminAuthorized(req);

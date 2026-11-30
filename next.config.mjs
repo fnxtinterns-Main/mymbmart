@@ -7,13 +7,7 @@ const nextConfig = {
   },
   async rewrites() {
     return [
-      { source: '/images/:file*', destination: '/api/media/:file*' },
       { source: '/favicon.ico', destination: '/api/media/favicon.ico' },
-      { source: '/apple-touch-icon.png', destination: '/api/media/apple-touch-icon.png' },
-      { source: '/icon-32.png', destination: '/api/media/icon-32.png' },
-      { source: '/icon-96.png', destination: '/api/media/icon-96.png' },
-      { source: '/icon-192.png', destination: '/api/media/icon-192.png' },
-      { source: '/icon-512.png', destination: '/api/media/icon-512.png' },
     ];
   },
   async headers() {
@@ -38,6 +32,15 @@ const nextConfig = {
               process.env.NODE_ENV === 'production'
                 ? 'public, max-age=31536000, immutable'
                 : 'no-store, must-revalidate',
+          },
+        ],
+      },
+      {
+        source: '/sw.js',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'no-cache, no-store, must-revalidate',
           },
         ],
       },

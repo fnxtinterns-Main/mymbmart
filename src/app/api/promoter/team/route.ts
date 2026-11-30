@@ -1,17 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getDeterministicReferralCode, getDeterministicMemberId } from '@/lib/userSession';
+import { getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    const cookieHeader = req.headers.get('cookie') || '';
-    const cookies = Object.fromEntries(
-      cookieHeader.split('; ').map((c) => {
-        const [k, ...v] = c.split('=');
-        return [k, v.join('=')];
-      })
-    );
+    const authUser = getAuthenticatedCustomer(req);
 
     let promoter = {
       name: 'Guest Member',
@@ -20,19 +15,14 @@ export async function GET(req: Request) {
       referralCode: '',
     };
 
-    if (cookies.mbm_user_data) {
-      try {
-        const parsed = JSON.parse(decodeURIComponent(cookies.mbm_user_data));
-        if (parsed) {
-          const seed = parsed.email || parsed.phone || parsed.id || parsed.name || '';
-          promoter = {
-            name: parsed.name || 'Member',
-            memberId: parsed.memberId || getDeterministicMemberId(seed),
-            tierLevel: parsed.level || 'Silver',
-            referralCode: parsed.referralCode || getDeterministicReferralCode(seed),
-          };
-        }
-      } catch {}
+    if (authUser) {
+      const seed = authUser.email || authUser.phone || authUser.userId || '';
+      promoter = {
+        name: 'Member',
+        memberId: authUser.memberId || getDeterministicMemberId(seed),
+        tierLevel: 'Silver',
+        referralCode: getDeterministicReferralCode(seed),
+      };
     }
 
     const downlineTree: {
@@ -45,14 +35,16 @@ export async function GET(req: Request) {
       level3Community: [],
     };
 
-    if (process.env.DATABASE_URL && (promoter.referralCode || promoter.memberId)) {
+    if (process.env.DATABASE_URL && authUser) {
       try {
         const { prisma } = await import('@/lib/prisma');
         const dbUser = await prisma.user.findFirst({
           where: {
             OR: [
-              ...(promoter.referralCode ? [{ referralCode: promoter.referralCode }] : []),
-              ...(promoter.memberId ? [{ memberId: promoter.memberId }] : []),
+              ...(authUser.userId ? [{ id: authUser.userId }] : []),
+              ...(authUser.memberId ? [{ memberId: authUser.memberId }] : []),
+              ...(authUser.phone ? [{ phone: authUser.phone }] : []),
+              ...(authUser.email ? [{ email: authUser.email }] : []),
             ]
           },
           include: {

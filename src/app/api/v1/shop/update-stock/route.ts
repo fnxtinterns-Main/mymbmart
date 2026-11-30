@@ -53,19 +53,10 @@ export async function POST(req: Request) {
         (p) => p.id.toLowerCase() === cleanId || (p.sku && p.sku.toLowerCase() === cleanId)
       );
       if (prod?.producerName && !prod.producerName.includes(`[${partnerShopId}]`)) {
-        // Allow updates if product belongs to a sibling branch owned by the same merchant
-        const currentAcc = shopPartnerStore.accounts.find((a) => a.shopId === partnerShopId);
-        const normName = (currentAcc?.shopName || '').trim().toLowerCase();
-        const normPhone = (currentAcc?.phone || '').replace(/\D/g, '').slice(-10);
-        const normEmail = (currentAcc?.email || '').trim().toLowerCase();
-        const isSiblingOwned = shopPartnerStore.accounts.some((a) => {
-          if (!prod.producerName.includes(`[${a.shopId}]`)) return false;
-          const sameBrand = (a.shopName || '').trim().toLowerCase() === normName;
-          if (!sameBrand) return false;
-          const p = (a.phone || '').replace(/\D/g, '').slice(-10);
-          const e = (a.email || '').trim().toLowerCase();
-          return Boolean((normPhone && p === normPhone) || (normEmail && e === normEmail));
-        });
+        const siblingIds = shopPartnerStore.getSiblingShopIds(partnerShopId);
+        const isSiblingOwned = Array.from(siblingIds).some((id) =>
+          prod.producerName!.includes(`[${id}]`)
+        );
 
         if (!isSiblingOwned) {
           return NextResponse.json(

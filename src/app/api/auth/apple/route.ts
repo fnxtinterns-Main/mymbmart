@@ -1,8 +1,38 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { getJwtSecret } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
+
+async function verifyAppleIdToken(rawToken: string): Promise<any> {
+  const decodedHeader: any = jwt.decode(rawToken, { complete: true });
+  const kid = decodedHeader?.header?.kid;
+  const alg = decodedHeader?.header?.alg;
+  if (!kid || alg !== 'RS256') {
+    throw new Error('Invalid Apple ID token header');
+  }
+
+  const jwksRes = await fetch('https://appleid.apple.com/auth/keys', {
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!jwksRes.ok) {
+    throw new Error('Failed to fetch Apple public keys');
+  }
+  const { keys } = await jwksRes.json();
+  const matchingKey = Array.isArray(keys) ? keys.find((k: any) => k.kid === kid) : null;
+  if (!matchingKey) {
+    throw new Error('Matching Apple public key not found');
+  }
+
+  const publicKey = crypto.createPublicKey({ key: matchingKey, format: 'jwk' });
+  const appleClientId = process.env.NEXT_PUBLIC_APPLE_SERVICES_ID;
+  return jwt.verify(rawToken, publicKey, {
+    algorithms: ['RS256'],
+    issuer: 'https://appleid.apple.com',
+    ...(appleClientId ? { audience: appleClientId } : {}),
+  });
+}
 
 export async function POST(req: Request) {
   try {
@@ -34,44 +64,17 @@ export async function POST(req: Request) {
     }
     if (rawToken && typeof rawToken === 'string') {
       try {
-        const completeToken: any = jwt.decode(rawToken, { complete: true });
-        if (!completeToken || !completeToken.payload) {
-          if (process.env.NODE_ENV === 'production') {
-            return NextResponse.json({ error: 'Malformed Apple ID Token' }, { status: 401 });
-          }
-        } else {
-          const payload = completeToken.payload;
-          const header = completeToken.header;
-
-          // Invariant: Algorithm must be RS256 from Apple
-          if (header?.alg !== 'RS256' && process.env.NODE_ENV === 'production') {
-            return NextResponse.json({ error: 'Invalid Apple ID token algorithm' }, { status: 401 });
-          }
-          // Invariant: Issuer must be Apple
-          if (payload.iss && payload.iss !== 'https://appleid.apple.com' && process.env.NODE_ENV === 'production') {
-            return NextResponse.json({ error: 'Invalid Apple ID token issuer' }, { status: 401 });
-          }
-          // Invariant: Token expiry check
-          if (payload.exp && payload.exp * 1000 < Date.now() && process.env.NODE_ENV === 'production') {
-            return NextResponse.json({ error: 'Expired Apple ID token' }, { status: 401 });
-          }
-          // Invariant: Audience check
-          const appleClientId = process.env.NEXT_PUBLIC_APPLE_SERVICES_ID;
-          if (appleClientId && payload.aud && payload.aud !== appleClientId && process.env.NODE_ENV === 'production') {
-            return NextResponse.json({ error: 'Invalid Apple ID token audience' }, { status: 401 });
-          }
-
-          email = payload.email || email;
-          sub = payload.sub || sub;
-          if (!name && email) {
-            name = email.split('@')[0];
-          }
+        const payload = await verifyAppleIdToken(rawToken);
+        email = payload.email || email;
+        sub = payload.sub || sub;
+        if (!name && email) {
+          name = email.split('@')[0];
         }
-      } catch (decodeErr) {
+      } catch (verifyErr) {
         if (process.env.NODE_ENV === 'production') {
-          return NextResponse.json({ error: 'Invalid Apple authorization token' }, { status: 401 });
+          return NextResponse.json({ error: 'Invalid or unverified Apple authorization token' }, { status: 401 });
         }
-        console.warn('Apple JWT decode notice:', decodeErr);
+        console.warn('Apple JWT verification notice (dev):', verifyErr);
       }
     }
 

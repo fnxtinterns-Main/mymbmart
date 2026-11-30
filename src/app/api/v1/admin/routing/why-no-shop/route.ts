@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { routingEngine, registeredCandidateShops } from '@/lib/routingEngine';
+import { isAdminAuthorized } from '@/lib/securityUtils';
 
 // GET /api/v1/admin/routing/why-no-shop?pincode=834001&sku_id=MB-GRO-AASH-5K
 export async function GET(req: NextRequest) {
+  if (!isAdminAuthorized(req)) {
+    return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
+  }
   const { searchParams } = new URL(req.url);
   const pincode = searchParams.get('pincode') || '834001';
   const skuId = searchParams.get('sku_id') || 'MB-GRO-AASH-5K';

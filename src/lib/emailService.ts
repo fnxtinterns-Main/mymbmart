@@ -5,37 +5,40 @@ import type { Transporter } from 'nodemailer';
 // MegaBachatMart Central Mail Service
 // Configured for Hostinger Business Mail (support@mymbmart.com)
 
-const SMTP_HOST = process.env.SMTP_HOST || 'smtp.hostinger.com';
-const SMTP_PORT = Number(process.env.SMTP_PORT) || 465;
-const SMTP_USER = process.env.SMTP_USER || 'support@mymbmart.com';
-const SMTP_PASS = process.env.SMTP_PASS || '';
-const SMTP_FROM = process.env.SMTP_FROM || 'MegaBachatMart Support <support@mymbmart.com>';
-const IS_SECURE = process.env.SMTP_SECURE === 'true' || SMTP_PORT === 465;
+function getSmtpConfig() {
+  const host = process.env.SMTP_HOST || 'smtp.hostinger.com';
+  const port = Number(process.env.SMTP_PORT) || 465;
+  const user = process.env.SMTP_USER || 'support@mymbmart.com';
+  const pass = process.env.SMTP_PASS || '';
+  const from = process.env.SMTP_FROM || 'MegaBachatMart Support <support@mymbmart.com>';
+  const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465;
+  return { host, port, user, pass, from, secure };
+}
 
-let cachedTransporter: Transporter | null = null;
-
-export function getEmailTransporter(): Transporter {
-  if (!process.env.SMTP_PASS) {
+export function getEmailTransporter(overridePort?: number, overrideSecure?: boolean): Transporter {
+  const cfg = getSmtpConfig();
+  if (!cfg.pass) {
     console.warn('[EmailService] Notice: SMTP_PASS is not set in environment variables (.env). Outbound transactional emails will fail until configured.');
   }
-  if (!cachedTransporter) {
-    cachedTransporter = nodemailer.createTransport({
-      host: SMTP_HOST,
-      port: SMTP_PORT,
-      secure: IS_SECURE, // true for 465, false for 587
-      auth: {
-        user: SMTP_USER,
-        pass: SMTP_PASS,
-      },
-      tls: {
-        rejectUnauthorized: false, // Prevents self-signed cert rejections on shared hosting
-      },
-      pool: true,
-      maxConnections: 3,
-      maxMessages: 100,
-    });
-  }
-  return cachedTransporter;
+  const port = overridePort ?? cfg.port;
+  const secure = overrideSecure ?? (overridePort ? overridePort === 465 : cfg.secure);
+
+  return nodemailer.createTransport({
+    host: cfg.host,
+    port,
+    secure,
+    requireTLS: !secure,
+    auth: {
+      user: cfg.user,
+      pass: cfg.pass,
+    },
+    tls: {
+      rejectUnauthorized: false, // Prevents self-signed cert rejections on shared hosting
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  });
 }
 
 export interface SendEmailOptions {
@@ -50,32 +53,53 @@ export interface SendEmailOptions {
  * Send an email using the central SMTP transporter
  */
 export async function sendEmail(options: SendEmailOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  try {
-    const transporter = getEmailTransporter();
-    const plainFallback =
-      options.text ||
-      options.html
-        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&middot;/g, '·')
-        .replace(/&rarr;/g, '->')
-        .replace(/&amp;/g, '&')
-        .replace(/\s+/g, ' ')
-        .trim();
+  const cfg = getSmtpConfig();
+  if (!cfg.pass) {
+    return { success: false, error: 'SMTP_PASS is not configured.' };
+  }
 
-    const info = await transporter.sendMail({
-      from: SMTP_FROM,
+  const plainFallback =
+    options.text ||
+    options.html
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&middot;/g, '·')
+      .replace(/&rarr;/g, '->')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const attemptSend = async (port?: number, secure?: boolean) => {
+    const transporter = getEmailTransporter(port, secure);
+    return transporter.sendMail({
+      from: cfg.from,
       to: options.to,
       subject: options.subject,
       text: plainFallback,
       html: options.html,
-      replyTo: options.replyTo || SMTP_USER,
+      replyTo: options.replyTo || cfg.user,
     });
+  };
 
+  try {
+    const info = await attemptSend();
     console.log(`[EmailService] Mail sent to ${options.to}, messageId: ${info.messageId}`);
     return { success: true, messageId: info.messageId };
   } catch (error: any) {
+    const isConnErr = ['ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'ENOTFOUND'].includes(error?.code) ||
+      /timeout|connect/i.test(String(error?.message || ''));
+    // Fallback to STARTTLS port 587 if port 465 is blocked by the hosting provider
+    if (cfg.port === 465 && isConnErr) {
+      try {
+        const info = await attemptSend(587, false);
+        console.log(`[EmailService] Mail sent via 587 fallback to ${options.to}, messageId: ${info.messageId}`);
+        return { success: true, messageId: info.messageId };
+      } catch (fallbackErr: any) {
+        console.error(`[EmailService] Failed to send email to ${options.to} (465 & 587):`, fallbackErr.message);
+        return { success: false, error: fallbackErr.message };
+      }
+    }
     console.error(`[EmailService] Failed to send email to ${options.to}:`, error.message);
     return { success: false, error: error.message };
   }

@@ -1,7 +1,7 @@
 // src/lib/recommendations.ts
 // AI-Ready Recommendations & Visual Search Matching Engine
 
-import { sampleProducts } from './data';
+import { getCatalogProducts } from './catalog';
 import type { ProductItem } from './types';
 
 // Association rules for frequently bought together groceries
@@ -16,10 +16,11 @@ const COMPLEMENTARY_RULES: Record<string, string[]> = {
  * Returns similar products based on category, unit proximity, and price tier proximity.
  */
 export function getSimilarProducts(productId: string, limit: number = 4): ProductItem[] {
-  const target = sampleProducts.find((p) => p.id === productId);
-  if (!target) return sampleProducts.slice(0, limit);
+  const catalog = getCatalogProducts();
+  const target = catalog.find((p) => p.id === productId);
+  if (!target) return catalog.slice(0, limit);
 
-  const scored = sampleProducts
+  const scored = catalog
     .filter((p) => p.id !== productId)
     .map((candidate) => {
       let score = 0;
@@ -44,13 +45,14 @@ export function getSimilarProducts(productId: string, limit: number = 4): Produc
  * Returns complementary items frequently added to cart alongside target item.
  */
 export function getFrequentlyBoughtTogether(productId: string, limit: number = 3): ProductItem[] {
-  const target = sampleProducts.find((p) => p.id === productId);
+  const catalog = getCatalogProducts();
+  const target = catalog.find((p) => p.id === productId);
   if (!target) return [];
 
   const targetCat = target.category.toLowerCase();
   const complementaryCategories = COMPLEMENTARY_RULES[targetCat] || ['groceries', 'daily essentials'];
 
-  const candidates = sampleProducts.filter(
+  const candidates = catalog.filter(
     (p) => p.id !== productId && complementaryCategories.includes(p.category.toLowerCase())
   );
 
@@ -66,13 +68,14 @@ export function visualSearch(
   categoryHint?: string,
   limit: number = 6
 ): { products: ProductItem[]; confidence: number } {
+  const catalog = getCatalogProducts();
   if (!labels || labels.length === 0) {
-    return { products: sampleProducts.slice(0, limit), confidence: 0 };
+    return { products: catalog.slice(0, limit), confidence: 0 };
   }
 
   const normalizedLabels = labels.map((l) => l.toLowerCase().trim());
 
-  const scored = sampleProducts.map((p) => {
+  const scored = catalog.map((p) => {
     let score = 0;
     const pText = `${p.name} ${p.category} ${p.producerName || ''} ${p.unit || ''}`.toLowerCase();
 
@@ -93,7 +96,7 @@ export function visualSearch(
   const matched = scored.filter((s) => s.score > 0).slice(0, limit);
 
   return {
-    products: matched.length > 0 ? matched.map((m) => m.product) : sampleProducts.slice(0, limit),
+    products: matched.length > 0 ? matched.map((m) => m.product) : catalog.slice(0, limit),
     confidence: matched.length > 0 ? Math.min(1.0, (matched[0]?.score || 0) / 10) : 0.1,
   };
 }
