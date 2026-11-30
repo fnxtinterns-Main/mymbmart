@@ -32,6 +32,7 @@ export default function AdminLoginPage() {
           sessionStorage.setItem('mbm_admin_authenticated', 'true');
           sessionStorage.setItem('mbm_admin_role', data.role || 'Super Admin');
           sessionStorage.setItem('mbm_admin_name', data.name || email || 'System Administrator');
+          if (data.token) sessionStorage.setItem('mbm_admin_token', data.token);
           document.cookie = 'mbm_admin_authenticated=true; path=/';
         }
         router.push('/admin?tab=orders');

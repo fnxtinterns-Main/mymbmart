@@ -70,8 +70,11 @@ export async function POST(req: Request) {
 
     // Set signed cryptographic admin token in HTTP-only cookie
     const isSecureCookie = process.env.NODE_ENV === 'production' && process.env.E2E_TEST_MODE !== 'true';
+    const host = (req.headers.get('host') || '').split(':')[0].toLowerCase();
+    const cookieDomain = host === 'mymbmart.com' || host.endsWith('.mymbmart.com') ? '.mymbmart.com' : undefined;
     response.cookies.set('mbm_admin_token', adminToken, {
       path: '/',
+      ...(cookieDomain ? { domain: cookieDomain } : {}),
       httpOnly: true,
       secure: isSecureCookie,
       sameSite: 'lax',
@@ -81,6 +84,7 @@ export async function POST(req: Request) {
     // Also set frontend status flag for UI compatibility
     response.cookies.set('mbm_admin_authenticated', 'true', {
       path: '/',
+      ...(cookieDomain ? { domain: cookieDomain } : {}),
       httpOnly: false,
       secure: isSecureCookie,
       sameSite: 'lax',

@@ -107,10 +107,16 @@ export const MerchantOnboardingTab: React.FC = () => {
       let loadedMetrics: any = null;
 
       let apiErrorMsg: string | null = null;
+      const adminBearer =
+        typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
+      const authHeaders: Record<string, string> = adminBearer
+        ? { Authorization: `Bearer ${adminBearer}` }
+        : {};
 
       try {
         const res = await fetch('/api/v1/admin/merchants', {
           credentials: 'include',
+          headers: authHeaders,
           cache: 'no-store',
         });
         const data = await res.json();
@@ -130,6 +136,7 @@ export const MerchantOnboardingTab: React.FC = () => {
         try {
           const crossRes = await fetch('https://mymbmart.com/api/v1/admin/merchants', {
             credentials: 'include',
+            headers: authHeaders,
             cache: 'no-store',
           });
           const crossData = await crossRes.json();

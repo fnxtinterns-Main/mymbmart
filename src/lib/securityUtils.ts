@@ -135,16 +135,20 @@ export function isAdminAuthorized(req: Request): boolean {
   const authHeader = req.headers.get('authorization') || '';
   const ADMIN_PIN = process.env.ADMIN_PIN;
 
-  // 1. Direct Bearer PIN check with timing-safe comparison
-  if (ADMIN_PIN && authHeader.startsWith('Bearer ')) {
+  // 1. Direct Bearer PIN or signed Admin JWT check
+  if (authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
-    if (token.length === ADMIN_PIN.length) {
+    if (ADMIN_PIN && token.length === ADMIN_PIN.length) {
       try {
         if (crypto.timingSafeEqual(Buffer.from(token), Buffer.from(ADMIN_PIN))) {
           return true;
         }
       } catch {}
     }
+    try {
+      const decoded: any = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
+      if (decoded && decoded.role === 'ADMIN') return true;
+    } catch {}
   }
 
   // 2. Cryptographic signed JWT check (strictly verifies mbm_admin_token)

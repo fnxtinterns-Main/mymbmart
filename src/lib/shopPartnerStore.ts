@@ -228,9 +228,8 @@ const INITIAL_ACCOUNTS: ShopPartnerAccount[] = [
 ];
 
 class ShopPartnerStore {
-  // In production, start empty without mock seeds
-  public applications: ShopApplication[] = process.env.NODE_ENV === 'production' ? [] : [...INITIAL_APPLICATIONS];
-  public accounts: ShopPartnerAccount[] = process.env.NODE_ENV === 'production' ? [] : [...INITIAL_ACCOUNTS];
+  public applications: ShopApplication[] = [...INITIAL_APPLICATIONS];
+  public accounts: ShopPartnerAccount[] = [...INITIAL_ACCOUNTS];
   private lastAppsSyncAt = 0;
   private lastAccountsSyncAt = 0;
   private inFlightAppsSync: Promise<ShopApplication[]> | null = null;
