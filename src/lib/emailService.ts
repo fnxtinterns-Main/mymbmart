@@ -11,7 +11,9 @@ function getSmtpConfig() {
   const user = process.env.SMTP_USER || 'support@mymbmart.com';
   const pass = process.env.SMTP_PASS || '';
   const from = process.env.SMTP_FROM || 'MegaBachatMart Support <support@mymbmart.com>';
-  const secure = process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465;
+  // Port 465 uses implicit TLS (secure: true); port 587/25 uses STARTTLS (secure: false).
+  // Never force secure: true on port 587 even if SMTP_SECURE="true" is set, as that triggers SSL wrong version number.
+  const secure = port === 465;
   return { host, port, user, pass, from, secure };
 }
 
@@ -21,7 +23,7 @@ export function getEmailTransporter(overridePort?: number, overrideSecure?: bool
     console.warn('[EmailService] Notice: SMTP_PASS is not set in environment variables (.env). Outbound transactional emails will fail until configured.');
   }
   const port = overridePort ?? cfg.port;
-  const secure = overrideSecure ?? (overridePort ? overridePort === 465 : cfg.secure);
+  const secure = overrideSecure ?? (port === 465);
 
   return nodemailer.createTransport({
     host: cfg.host,
@@ -148,18 +150,23 @@ export async function sendEmail(options: SendEmailOptions): Promise<{ success: b
     console.log(`[EmailService] Mail sent to ${options.to}, messageId: ${info.messageId}`);
     return { success: true, messageId: info.messageId };
   } catch (error: any) {
-    const isConnErr = ['ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'ENOTFOUND'].includes(error?.code) ||
-      /timeout|connect/i.test(String(error?.message || ''));
-    // Fallback to STARTTLS port 587 if port 465 is blocked by the hosting provider
-    if (cfg.port === 465 && isConnErr) {
+    const msg = String(error?.message || '');
+    const isConnOrTlsErr =
+      ['ETIMEDOUT', 'ECONNREFUSED', 'ESOCKET', 'ENOTFOUND', 'ECONNRESET'].includes(error?.code) ||
+      /timeout|connect|wrong version number|ssl|tls/i.test(msg);
+
+    // Fallback between 587 (STARTTLS) and 465 (implicit TLS) if primary port fails
+    if (isConnOrTlsErr) {
+      const altPort = cfg.port === 465 ? 587 : 465;
+      const altSecure = altPort === 465;
       try {
-        const info = await attemptSend(587, false);
-        console.log(`[EmailService] Mail sent via 587 fallback to ${options.to}, messageId: ${info.messageId}`);
+        const info = await attemptSend(altPort, altSecure);
+        console.log(`[EmailService] Mail sent via ${altPort} fallback to ${options.to}, messageId: ${info.messageId}`);
         return { success: true, messageId: info.messageId };
       } catch (fallbackErr: any) {
         const httpsRes = await sendViaHttpsProvider(options, cfg.from, plainFallback);
         if (httpsRes?.success) return httpsRes;
-        console.error(`[EmailService] Failed to send email to ${options.to} (465 & 587):`, fallbackErr.message);
+        console.error(`[EmailService] Failed to send email to ${options.to} (${cfg.port} & ${altPort}):`, fallbackErr.message);
         return { success: false, error: fallbackErr.message };
       }
     }

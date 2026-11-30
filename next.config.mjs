@@ -8,6 +8,7 @@ const nextConfig = {
   async rewrites() {
     return [
       { source: '/favicon.ico', destination: '/api/media/favicon.ico' },
+      { source: '/site.xml', destination: '/sitemap.xml' },
     ];
   },
   async headers() {
