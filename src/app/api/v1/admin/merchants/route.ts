@@ -15,10 +15,10 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status') as ApplicationStatus | 'ALL' | null;
 
-    // 1. Sync any cross-process applications and accounts from Upstash Redis
+    // 1. Force-sync cross-process applications and accounts from Upstash Redis
     await Promise.all([
-      shopPartnerStore.syncFromRedis().catch(() => {}),
-      shopPartnerStore.syncAccountsFromRedis().catch(() => {}),
+      shopPartnerStore.syncFromRedis(true).catch(() => {}),
+      shopPartnerStore.syncAccountsFromRedis(true).catch(() => {}),
     ]);
 
     let applications = shopPartnerStore.getApplications(status || 'ALL');
@@ -79,8 +79,41 @@ export async function GET(req: Request) {
             continue;
           }
           applications.push(da as any);
+          // Also stage in shopPartnerStore.applications so Admin APPROVE/REJECT works on DB-only rows
+          if (!shopPartnerStore.applications.some((a) => a.id === da.id)) {
+            shopPartnerStore.applications.push(da as any);
+          }
           if (normPhone) existingPhones.add(normPhone);
           if (normEmail) existingEmails.add(normEmail);
+        }
+
+        // Also merge verified DB SellerProfiles into accounts so ACTIVE STORES matches /api/stores
+        const existingAccountNames = new Set(
+          accounts.map((a: any) => String(a.shopName || '').trim().toLowerCase())
+        );
+        for (const s of dbSellers) {
+          if (!s.isVerified) continue;
+          const cleanBiz = String(s.businessName || '').trim().toLowerCase();
+          if (!cleanBiz || existingAccountNames.has(cleanBiz)) continue;
+          existingAccountNames.add(cleanBiz);
+          accounts.push({
+            shopId: s.id,
+            applicationId: s.id,
+            shopName: s.businessName,
+            ownerName: s.user?.name || 'Partner',
+            email: s.user?.email || '',
+            phone: s.user?.phone || '',
+            pincode: '834001',
+            address: `${s.city}, ${s.state}`,
+            businessType: (s.isSHG ? 'SHG_COOPERATIVE' : 'KIRANA_GENERAL') as any,
+            fssaiNumber: s.fssaiNumber || '',
+            status: 'ACTIVE',
+            joinedAt: s.createdAt.toISOString(),
+            totalProductsListed: 0,
+            totalStockUnits: 0,
+            totalOrdersFulfilled: 0,
+            rating: 5.0,
+          });
         }
         applications.sort(
           (a, b) => new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime()

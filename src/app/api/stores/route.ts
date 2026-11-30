@@ -32,8 +32,8 @@ export async function GET(req: Request) {
     }
 
     await Promise.all([
-      shopPartnerStore.syncAccountsFromRedis().catch(() => {}),
-      shopPartnerStore.syncFromRedis().catch(() => {}),
+      shopPartnerStore.syncAccountsFromRedis(true).catch(() => {}),
+      shopPartnerStore.syncFromRedis(true).catch(() => {}),
       syncCatalogFromRedis().catch(() => {}),
     ]);
 

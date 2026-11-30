@@ -145,8 +145,15 @@ export async function POST(req: Request) {
     if (process.env.DATABASE_URL) {
       try {
         const { prisma } = await import('@/lib/prisma');
+        const last10Phone = cleanPhone.slice(-10);
         let user = await prisma.user.findFirst({
-          where: { OR: [{ phone: cleanPhone }, { email: effectiveEmail }] },
+          where: {
+            OR: [
+              { phone: cleanPhone },
+              ...(last10Phone ? [{ phone: last10Phone }] : []),
+              { email: effectiveEmail.toLowerCase() },
+            ],
+          },
         });
         if (!user) {
           user = await prisma.user.create({

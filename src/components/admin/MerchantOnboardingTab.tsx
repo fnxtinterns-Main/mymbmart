@@ -242,10 +242,15 @@ export const MerchantOnboardingTab: React.FC = () => {
     setFeedbackMessage(null);
 
     try {
+      const adminBearer =
+        typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
       const res = await fetch('/api/v1/admin/merchants', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(adminBearer ? { Authorization: `Bearer ${adminBearer}` } : {}),
+        },
         body: JSON.stringify({
           action: 'APPROVE',
           applicationId: selectedApp.id,
@@ -301,10 +306,15 @@ export const MerchantOnboardingTab: React.FC = () => {
     setRejectError('');
     setIsProcessing(true);
     try {
+      const adminBearer =
+        typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
       const res = await fetch('/api/v1/admin/merchants', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(adminBearer ? { Authorization: `Bearer ${adminBearer}` } : {}),
+        },
         body: JSON.stringify({
           action: 'REJECT',
           applicationId: selectedApp.id,
@@ -348,10 +358,15 @@ export const MerchantOnboardingTab: React.FC = () => {
     }
     setIsProcessing(true);
     try {
+      const adminBearer =
+        typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
       const res = await fetch('/api/v1/admin/merchants', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(adminBearer ? { Authorization: `Bearer ${adminBearer}` } : {}),
+        },
         body: JSON.stringify({
           action: 'DELETE',
           applicationId: app.id,
