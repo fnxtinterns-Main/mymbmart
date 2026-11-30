@@ -49,14 +49,69 @@ export interface SendEmailOptions {
   replyTo?: string;
 }
 
+async function sendViaHttpsProvider(options: SendEmailOptions, from: string, plainFallback: string): Promise<{ success: boolean; messageId?: string; error?: string } | null> {
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from,
+          to: [options.to],
+          subject: options.subject,
+          html: options.html,
+          text: plainFallback,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return { success: true, messageId: data.id };
+      return { success: false, error: data.message || `Resend HTTP ${res.status}` };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  }
+
+  const brevoKey = process.env.BREVO_API_KEY;
+  if (brevoKey) {
+    try {
+      const senderEmail = from.match(/<([^>]+)>/)?.[1] || from;
+      const senderName = from.replace(/<[^>]+>/, '').trim() || 'MegaBachatMart';
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: senderName, email: senderEmail },
+          to: [{ email: options.to }],
+          subject: options.subject,
+          htmlContent: options.html,
+          textContent: plainFallback,
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) return { success: true, messageId: data.messageId };
+      return { success: false, error: data.message || `Brevo HTTP ${res.status}` };
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
+  }
+
+  return null;
+}
+
 /**
- * Send an email using the central SMTP transporter
+ * Send an email using the central SMTP transporter (with HTTPS Resend/Brevo fallback)
  */
 export async function sendEmail(options: SendEmailOptions): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const cfg = getSmtpConfig();
-  if (!cfg.pass) {
-    return { success: false, error: 'SMTP_PASS is not configured.' };
-  }
 
   const plainFallback =
     options.text ||
@@ -69,6 +124,12 @@ export async function sendEmail(options: SendEmailOptions): Promise<{ success: b
       .replace(/&amp;/g, '&')
       .replace(/\s+/g, ' ')
       .trim();
+
+  if (!cfg.pass) {
+    const httpsRes = await sendViaHttpsProvider(options, cfg.from, plainFallback);
+    if (httpsRes) return httpsRes;
+    return { success: false, error: 'SMTP_PASS is not configured.' };
+  }
 
   const attemptSend = async (port?: number, secure?: boolean) => {
     const transporter = getEmailTransporter(port, secure);
@@ -96,10 +157,14 @@ export async function sendEmail(options: SendEmailOptions): Promise<{ success: b
         console.log(`[EmailService] Mail sent via 587 fallback to ${options.to}, messageId: ${info.messageId}`);
         return { success: true, messageId: info.messageId };
       } catch (fallbackErr: any) {
+        const httpsRes = await sendViaHttpsProvider(options, cfg.from, plainFallback);
+        if (httpsRes?.success) return httpsRes;
         console.error(`[EmailService] Failed to send email to ${options.to} (465 & 587):`, fallbackErr.message);
         return { success: false, error: fallbackErr.message };
       }
     }
+    const httpsRes = await sendViaHttpsProvider(options, cfg.from, plainFallback);
+    if (httpsRes?.success) return httpsRes;
     console.error(`[EmailService] Failed to send email to ${options.to}:`, error.message);
     return { success: false, error: error.message };
   }
