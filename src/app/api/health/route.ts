@@ -46,6 +46,9 @@ export async function GET() {
         status: redisStatus,
         latencyMs: redisLatencyMs,
       },
+      email: {
+        status: process.env.SMTP_PASS || process.env.RESEND_API_KEY || process.env.BREVO_API_KEY ? 'CONFIGURED' : 'UNCONFIGURED',
+      },
       routingEngine: {
         status: 'UP',
         registeredShops: 5,

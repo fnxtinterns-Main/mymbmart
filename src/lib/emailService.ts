@@ -253,7 +253,10 @@ export function buildBrandEmailLayout(params: {
 /**
  * Send verification OTP to customer or partner
  */
-export async function sendOtpEmail(email: string, otp: string): Promise<boolean> {
+export async function sendOtpEmailDetailed(
+  email: string,
+  otp: string
+): Promise<{ success: boolean; error?: string }> {
   const html = buildBrandEmailLayout({
     badge: 'Verification Code',
     title: 'Verify Your Email Address',
@@ -292,7 +295,12 @@ export async function sendOtpEmail(email: string, otp: string): Promise<boolean>
     html,
   });
 
-  return result.success;
+  return { success: result.success, error: result.error };
+}
+
+export async function sendOtpEmail(email: string, otp: string): Promise<boolean> {
+  const res = await sendOtpEmailDetailed(email, otp);
+  return res.success;
 }
 
 /**

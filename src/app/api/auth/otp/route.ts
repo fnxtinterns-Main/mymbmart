@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
-import { sendOtpEmail } from '@/lib/emailService';
+import { sendOtpEmailDetailed } from '@/lib/emailService';
 import { getDeterministicReferralCode, getDeterministicMemberId } from '@/lib/userSession';
 import { redisSet, redisGet, redisDel, redisCommand, isRedisConfigured } from '@/lib/redis';
 
@@ -251,14 +251,14 @@ export async function POST(req: Request) {
     localOtpStore.set(cleanId, { otp: generatedOtp, expiresAt: Date.now() + 900 * 1000 });
 
     if (cleanId.includes('@')) {
-      const sent = await sendOtpEmail(cleanId, generatedOtp);
-      if (!sent && isProd && process.env.E2E_TEST_MODE !== 'true') {
+      const mailRes = await sendOtpEmailDetailed(cleanId, generatedOtp);
+      if (!mailRes.success && isProd && process.env.E2E_TEST_MODE !== 'true') {
         localOtpStore.delete(cleanId);
         await redisDel(`otp:${cleanId}`).catch(() => {});
         return NextResponse.json(
           {
             success: false,
-            error: 'Unable to send OTP email right now. Please check your email address or SMTP configuration and try again.',
+            error: `Unable to send OTP email (${mailRes.error || 'SMTP error'}).`,
           },
           { status: 502 }
         );

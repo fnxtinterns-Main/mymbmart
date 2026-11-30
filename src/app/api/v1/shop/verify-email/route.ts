@@ -2,7 +2,7 @@ import '@/lib/envConfig';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
-import { sendOtpEmail } from '@/lib/emailService';
+import { sendOtpEmailDetailed } from '@/lib/emailService';
 import { redisSet, redisGet, redisDel, redisCommand, isRedisConfigured } from '@/lib/redis';
 import { getJwtSecret } from '@/lib/securityUtils';
 
@@ -107,10 +107,10 @@ export async function POST(req: Request) {
       await redisSet(`shop-email-otp:${cleanEmail}`, generatedOtp, 900).catch(() => {});
     }
 
-    const sent = await sendOtpEmail(cleanEmail, generatedOtp);
-    if (!sent && process.env.E2E_TEST_MODE !== 'true') {
+    const mailRes = await sendOtpEmailDetailed(cleanEmail, generatedOtp);
+    if (!mailRes.success && process.env.E2E_TEST_MODE !== 'true') {
       return NextResponse.json(
-        { success: false, message: 'Unable to send OTP email right now. Please check your email address and try again.' },
+        { success: false, message: `Unable to send OTP email (${mailRes.error || 'SMTP error'}).` },
         { status: 502 }
       );
     }
