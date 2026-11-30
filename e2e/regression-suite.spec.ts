@@ -151,7 +151,9 @@ test.describe('MegaBachatMart — E2E Real Browser Regression Suite', () => {
   test('12. User remains logged in across multi-page navigation (/ -> /shop -> /savings -> /refer)', async ({ page }) => {
     // 1. Log in via OTP on Home page
     await page.goto('/');
+    const userMenu = page.locator('[data-testid="user-menu"]');
     const signinBtn = page.locator('[data-testid="signin-button"]');
+    await expect(signinBtn.or(userMenu)).toBeVisible({ timeout: 10_000 });
     if (await signinBtn.isVisible()) {
       await signinBtn.click();
       const authModal = page.locator('[data-testid="auth-modal"]');

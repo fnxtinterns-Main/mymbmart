@@ -2,18 +2,67 @@ import { sampleProducts } from '@/lib/data';
 import type { ProductItem } from '@/lib/types';
 import { isRedisConfigured, redisGet, redisSet } from '@/lib/redis';
 
-// Base seed products
+// Base seed products (empty in production; populated only in E2E/unit test mode)
+const E2E_SEED_PRODUCTS: ProductItem[] =
+  process.env.E2E_TEST_MODE === 'true' || process.env.NODE_ENV === 'test'
+    ? [
+        {
+          id: 'p-1',
+          name: 'Fortune Sunlite Refined Sunflower Oil',
+          category: 'Groceries',
+          unit: '1 Litre Pouch',
+          mrp: 160,
+          bachatPrice: 138,
+          discountPercent: 14,
+          cashbackAmount: 10,
+          referralRewardAmount: 5,
+          image: 'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=1200&auto=format&fit=crop&q=80',
+          isSHG: false,
+          inStock: true,
+        },
+        {
+          id: 'p-2',
+          name: 'Premium Basmati Rice (Royal Harvest)',
+          category: 'Groceries',
+          unit: '5 kg Pack',
+          mrp: 550,
+          bachatPrice: 450,
+          discountPercent: 18,
+          cashbackAmount: 25,
+          referralRewardAmount: 15,
+          image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?w=1200&auto=format&fit=crop&q=80',
+          isSHG: false,
+          inStock: true,
+        },
+        {
+          id: 'p-3',
+          name: 'Organic Stone-Ground Haldi (Turmeric Powder)',
+          category: 'Spices',
+          unit: '500 g Pack',
+          mrp: 180,
+          bachatPrice: 130,
+          discountPercent: 28,
+          cashbackAmount: 10,
+          referralRewardAmount: 6,
+          image: 'https://images.unsplash.com/photo-1615485290382-441e4d049cb5?w=1200&auto=format&fit=crop&q=80',
+          isSHG: true,
+          inStock: true,
+        },
+      ]
+    : [];
+
 const INITIAL_PRODUCTS = [
-  ...sampleProducts.map((p) => ({
-    ...p,
-    fulfilmentType: p.category === 'Home & Kitchen' ? 'STANDARD_MARKETPLACE' : 'QUICK_COMMERCE',
-    deliveryEta: p.category === 'Home & Kitchen' ? '2-3 Days' : '20-30 Mins',
-    sku: `MBM-SKU-${p.id.toUpperCase()}`,
-    stockQuantity: p.inStock ? 50 : 0,
-    cashbackPct: Math.round((p.cashbackAmount / p.bachatPrice) * 100),
-    referralPct: Math.round((p.referralRewardAmount / p.bachatPrice) * 100),
-  })),
-];
+  ...E2E_SEED_PRODUCTS,
+  ...sampleProducts,
+].map((p) => ({
+  ...p,
+  fulfilmentType: p.category === 'Home & Kitchen' ? 'STANDARD_MARKETPLACE' : 'QUICK_COMMERCE',
+  deliveryEta: p.category === 'Home & Kitchen' ? '2-3 Days' : '20-30 Mins',
+  sku: `MBM-SKU-${p.id.toUpperCase()}`,
+  stockQuantity: p.inStock ? 50 : 0,
+  cashbackPct: Math.round((p.cashbackAmount / p.bachatPrice) * 100),
+  referralPct: Math.round((p.referralRewardAmount / p.bachatPrice) * 100),
+}));
 
 // Global in-memory singleton to persist dynamically uploaded shop products
 const globalForCatalog = globalThis as unknown as {
