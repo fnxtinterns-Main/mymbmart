@@ -23,10 +23,25 @@ html {
   }
 }
 
+@media (min-width: 2560px) {
+  html {
+    font-size: 20px; /* Crisp scaling for QHD / 4K displays */
+  }
+}
+
+@media (min-width: 3440px) {
+  html {
+    font-size: 24px; /* Native 4K UHD (3840x2160) & large Android TV scaling */
+  }
+}
+
 body {
   color: #0f172a;
   background: #f8fafc;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   padding-bottom: var(--safe-bottom);
   overflow-x: hidden;
   max-width: 100vw;
@@ -75,6 +90,12 @@ body {
 @media (min-width: 1280px) {
   .layout-fluid {
     max-width: 80rem;
+  }
+}
+
+@media (min-width: 2560px) {
+  .layout-fluid {
+    max-width: 96rem;
   }
 }
 
