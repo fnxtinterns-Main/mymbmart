@@ -50,19 +50,25 @@ export const AdvertisementMarquee: React.FC = () => {
       >
         <img
           src={ad.imageUrl}
-          alt={ad.title || 'Advertisement'}
-          className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-40 pointer-events-none"
         />
-        <span className="absolute top-2 left-2 bg-slate-900/75 text-white text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full">
+        <img
+          src={ad.imageUrl}
+          alt={ad.title || 'Advertisement'}
+          className="relative z-10 w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-300"
+        />
+        <span className="absolute z-20 top-2 left-2 bg-slate-900/75 text-white text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full">
           Sponsored
         </span>
         {ad.discount && (
-          <span className="absolute top-2 right-2 bg-[#FF5722] text-white text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs">
+          <span className="absolute z-20 top-2 right-2 bg-[#FF5722] text-white text-[10px] font-black px-2.5 py-0.5 rounded-full shadow-xs">
             {ad.discount}
           </span>
         )}
         {(ad.title || ad.storeName) && (
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent px-3 py-2 flex items-center justify-between gap-2">
+          <div className="absolute z-20 inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent px-3 py-2 flex items-center justify-between gap-2">
             <p className="text-xs font-bold text-white truncate">{ad.title || ad.storeName}</p>
             {ad.storeId && (
               <span className="shrink-0 bg-emerald-600/90 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">
