@@ -25,7 +25,7 @@ import {
   getSavedCustomerLocation,
 } from '@/components/ShopByStoreModal';
 import { getStoredUserSession } from '@/lib/userSession';
-import { getSelectedStore, setSelectedStore } from '@/lib/selectedStore';
+import { doesProductBelongToStore, getSelectedStore, setSelectedStore } from '@/lib/selectedStore';
 
 interface StoreCatalogProps {
   products: ProductItem[];
@@ -57,6 +57,7 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
   const [isDetecting, setIsDetecting] = useState(false);
   const [isShopByStoreOpen, setIsShopByStoreOpen] = useState(false);
   const [selectedStoreName, setSelectedStoreName] = useState<string | null>(null);
+  const [selectedStoreId, setSelectedStoreId] = useState<string | null>(null);
   const [nearestStore, setNearestStore] = useState<NearbyStoreItem | null>(null);
   const [blockedStoreNames, setBlockedStoreNames] = useState<string[]>([]);
   const [hubInfo, setHubInfo] = useState<HubInfo>({
@@ -88,8 +89,10 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
       const savedStore = getSelectedStore();
       if (savedStore && !storeParam) {
         setSelectedStoreName(savedStore.shopName);
+        setSelectedStoreId(savedStore.shopId);
       }
       if (storeIdParam) {
+        setSelectedStoreId(storeIdParam);
         fetch(`/api/stores/${encodeURIComponent(storeIdParam)}`)
           .then((r) => r.json())
           .then((d) => {
@@ -104,6 +107,7 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
                 openingHours: d.store.openingHours,
               });
               setSelectedStoreName(d.store.shopName);
+              setSelectedStoreId(d.store.shopId);
             }
           })
           .catch(() => {});
@@ -306,7 +310,8 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
     const producerLower = (p.producerName || '').toLowerCase();
     const isFromBlockedStore = blockedStoreNames.some((bn) => bn && producerLower.includes(bn));
     const matchesSelectedStore =
-      !selectedStoreName || producerLower.includes(selectedStoreName.toLowerCase());
+      !selectedStoreName ||
+      doesProductBelongToStore(p.producerName, selectedStoreId, selectedStoreName);
 
     return matchesFilter && matchesQuery && !isFromBlockedStore && matchesSelectedStore;
   });
@@ -458,7 +463,10 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
                 {selectedStoreName && (
                   <button
                     type="button"
-                    onClick={() => setSelectedStoreName(null)}
+                    onClick={() => {
+                      setSelectedStoreName(null);
+                      setSelectedStoreId(null);
+                    }}
                     className="inline-flex items-center space-x-1 bg-amber-100 text-amber-900 text-[11px] font-bold px-2.5 py-1 rounded-xl border border-amber-300 cursor-pointer"
                   >
                     <span>Store: {selectedStoreName}</span>
@@ -589,6 +597,35 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
         </div>
 
         {/* Product Cards Grid */}
+        {filteredProducts.length === 0 ? (
+          <div className="bg-white rounded-3xl border border-slate-200 p-8 sm:p-12 text-center shadow-2xs space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#064E3B] flex items-center justify-center mx-auto">
+              <Store className="w-6 h-6" />
+            </div>
+            <h3 className="text-base sm:text-lg font-black text-slate-900">
+              {selectedStoreName
+                ? 'This store is not selling any product right now.'
+                : 'No products found.'}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+              {selectedStoreName
+                ? `${selectedStoreName} has not listed any products yet. Please check back soon or browse all available stores.`
+                : 'Try clearing your search or switching category filters.'}
+            </p>
+            {selectedStoreName && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedStoreName(null);
+                  setSelectedStoreId(null);
+                }}
+                className="inline-flex items-center space-x-2 bg-[#064E3B] hover:bg-emerald-950 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl transition cursor-pointer"
+              >
+                <span>Browse All Products</span>
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
           {filteredProducts.map((product) => {
             const qty = getProductQuantity(product.id);
@@ -713,12 +750,14 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
             );
           })}
         </div>
+        )}
 
       <ShopByStoreModal
         isOpen={isShopByStoreOpen}
         onClose={() => setIsShopByStoreOpen(false)}
         onSelectStore={(st) => {
           setSelectedStoreName(st.shopName);
+          setSelectedStoreId(st.shopId);
           setIsShopByStoreOpen(false);
         }}
         onStoresUpdated={(stores, loc) => {

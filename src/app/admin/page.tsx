@@ -35,12 +35,14 @@ import {
   Barcode,
   Compass,
   Rocket,
-  UserCheck
+  UserCheck,
+  Megaphone
 } from 'lucide-react';
 import { sampleProducts } from '@/lib/data';
 import { RoutingAdminTab } from '@/components/RoutingAdminTab';
 import { PilotPlaybookTab } from '@/components/PilotPlaybookTab';
 import { MerchantOnboardingTab } from '@/components/admin/MerchantOnboardingTab';
+import { AdvertisementsTab } from '@/components/admin/AdvertisementsTab';
 import { generateMasterPlatformReportCsv, triggerCsvDownload } from '@/lib/reportGenerator';
 import FallingLeaves from '@/components/FallingLeaves';
 
@@ -86,6 +88,7 @@ const VALID_ADMIN_TABS = [
   'pickup_slots',
   'inventory',
   'merchants',
+  'advertisements',
   'routing',
   'pilot',
   'producers',
@@ -632,6 +635,7 @@ export default function AdminDashboardPage() {
   // Navigation Items
   const navItems = [
     { id: 'overview', label: 'Dashboard Overview', icon: BarChart3 },
+    { id: 'advertisements', label: 'Advertisements', icon: Megaphone, tag: 'Ads' },
     { id: 'orders', label: 'Orders & Dispatch', icon: ShoppingBag, badge: pendingOrders },
     { id: 'dispatch_board', label: 'Dispatch Board (Kanban)', icon: Truck },
     { id: 'pickup_slots', label: 'Pickup Slots (Ranchi Central)', icon: Clock },
@@ -2641,6 +2645,11 @@ export default function AdminDashboardPage() {
           {/* TAB: MERCHANT ONBOARDING & KYC (SHOP APPROVALS)              */}
           {/* ============================================================== */}
           {activeTab === 'merchants' && <MerchantOnboardingTab />}
+
+          {/* ============================================================== */}
+          {/* TAB: STOREFRONT ADVERTISEMENTS                                 */}
+          {/* ============================================================== */}
+          {activeTab === 'advertisements' && <AdvertisementsTab />}
 
           {/* ============================================================== */}
           {/* TAB: HYPERLOCAL ROUTING ENGINE & DIAGNOSTICS                   */}

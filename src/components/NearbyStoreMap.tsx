@@ -175,7 +175,10 @@ export const NearbyStoreMap: React.FC<NearbyStoreMapProps> = ({
         .then((L) => {
           if (cancelled || !mapElRef.current) return;
           if (!mapInstanceRef.current) {
-            const map = L.map(mapElRef.current).setView([userCoords.latitude, userCoords.longitude], 12);
+            const map = L.map(mapElRef.current, { attributionControl: false }).setView(
+              [userCoords.latitude, userCoords.longitude],
+              12
+            );
             L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
               attribution: '&copy; OpenStreetMap contributors',
               maxZoom: 19,

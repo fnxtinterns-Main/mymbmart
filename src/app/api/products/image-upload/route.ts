@@ -195,7 +195,7 @@ export async function GET(req: Request) {
       where: { filename: safeFilename },
     });
 
-    if (!record || record.category !== 'product') {
+    if (!record || (record.category !== 'product' && record.category !== 'advertisement')) {
       return NextResponse.json({ success: false, message: 'Product image not found.' }, { status: 404 });
     }
 

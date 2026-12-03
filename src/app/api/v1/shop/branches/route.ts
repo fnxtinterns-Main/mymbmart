@@ -2,6 +2,7 @@ import '@/lib/envConfig';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { shopPartnerStore } from '@/lib/shopPartnerStore';
+import { isAdminAuthorized, getJwtSecret } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +44,22 @@ export async function GET(req: Request) {
 
     if (!shopId) {
       return NextResponse.json({ success: false, message: 'shopId is required.' }, { status: 400 });
+    }
+
+    let isAuthorized = isAdminAuthorized(req);
+    if (!isAuthorized) {
+      const cookieHeader = req.headers.get('cookie') || '';
+      const partnerMatch = cookieHeader.match(/mbm_partner_session=([^;]+)/);
+      if (partnerMatch) {
+        try {
+          const jwt = require('jsonwebtoken');
+          const decoded: any = jwt.verify(partnerMatch[1], getJwtSecret(), { algorithms: ['HS256'] });
+          if (decoded?.shopId) isAuthorized = true;
+        } catch {}
+      }
+    }
+    if (!isAuthorized) {
+      return NextResponse.json({ success: false, message: 'Unauthorized: Partner or Admin session required.' }, { status: 401 });
     }
 
     await shopPartnerStore.syncAccountsFromRedis().catch(() => {});

@@ -6,10 +6,34 @@ import { isAdminAuthorized } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const allowed =
+    origin === 'https://admin.mymbmart.com' ||
+    origin === 'https://mymbmart.com' ||
+    origin === 'https://www.mymbmart.com' ||
+    origin.startsWith('http://localhost:');
+  if (!allowed) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  };
+}
+
+export async function OPTIONS(req: Request) {
+  return new NextResponse(null, { status: 204, headers: getCorsHeaders(req) });
+}
+
 export async function GET(req: Request) {
+  const corsHeaders = getCorsHeaders(req);
   try {
     if (!isAdminAuthorized(req)) {
-      return NextResponse.json({ success: false, message: 'Unauthorized: Admin authentication required.' }, { status: 401 });
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized: Admin authentication required.' },
+        { status: 401, headers: corsHeaders }
+      );
     }
 
     const { searchParams } = new URL(req.url);
@@ -134,24 +158,31 @@ export async function GET(req: Request) {
       totalListedProducts: accounts.reduce((acc: number, a: any) => acc + (a.totalProductsListed || 0), 0),
     };
 
-    return NextResponse.json({
-      success: true,
-      metrics,
-      applications: filteredApplications,
-      accounts,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        metrics,
+        applications: filteredApplications,
+        accounts,
+      },
+      { headers: corsHeaders }
+    );
   } catch (error: any) {
     return NextResponse.json(
       { success: false, message: error.message || 'Failed to fetch merchant applications.' },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }
 
 export async function POST(req: Request) {
+  const corsHeaders = getCorsHeaders(req);
   try {
     if (!isAdminAuthorized(req)) {
-      return NextResponse.json({ success: false, message: 'Unauthorized: Admin authentication required.' }, { status: 401 });
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized: Admin authentication required.' },
+        { status: 401, headers: corsHeaders }
+      );
     }
 
     const body = await req.json();
@@ -273,12 +304,15 @@ export async function POST(req: Request) {
         shopPartnerStore.saveAccountsToRedis().catch(() => {}),
       ]);
 
-      return NextResponse.json({
-        success: true,
-        message: result.message,
-        account: result.account,
-        application: result.application,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          message: result.message,
+          account: result.account,
+          application: result.application,
+        },
+        { headers: corsHeaders }
+      );
     }
 
     if (action === 'REJECT') {
@@ -367,12 +401,15 @@ export async function POST(req: Request) {
         shopPartnerStore.saveAccountsToRedis().catch(() => {}),
       ]);
 
-      return NextResponse.json({
-        success: true,
-        message: result.message,
-        emailSent,
-        application: targetApp,
-      });
+      return NextResponse.json(
+        {
+          success: true,
+          message: result.message,
+          emailSent,
+          application: targetApp,
+        },
+        { headers: corsHeaders }
+      );
     }
 
     if (action === 'DELETE') {

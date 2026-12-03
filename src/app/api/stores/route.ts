@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { shopPartnerStore } from '@/lib/shopPartnerStore';
 import { getCatalogProducts, syncCatalogFromRedis } from '@/lib/catalog';
+import { doesProductBelongToStore } from '@/lib/selectedStore';
 import {
   geocodeAddress,
   getGoogleMapsDirectionsUrl,
@@ -64,14 +65,8 @@ export async function GET(req: Request) {
     }
 
     const countListedProducts = (shopId: string, shopName: string, pincode: string): number => {
-      const cleanName = shopName.trim().toLowerCase();
-      if (!cleanName) return 0;
-      return catalog.filter((p) => {
-        const prod = p.producerName || '';
-        if (prod.includes(`[${shopId}]`)) return true;
-        if (prod.includes('[MBM-SHP-')) return false;
-        return prod.toLowerCase().includes(cleanName) && (!pincode || prod.includes(pincode));
-      }).length;
+      if (!shopName.trim()) return 0;
+      return catalog.filter((p) => doesProductBelongToStore(p.producerName, shopId, shopName, pincode)).length;
     };
 
     const candidateStores: any[] = [];
@@ -159,20 +154,28 @@ export async function GET(req: Request) {
       });
     }
 
+    const requestedScope = (searchParams.get('scope') || 'radius').toLowerCase();
+    const scope: 'radius' | 'district' | 'state' | 'country' =
+      requestedScope === 'district' || requestedScope === 'state' || requestedScope === 'country'
+        ? requestedScope
+        : 'radius';
     const requestedRadius = Number(searchParams.get('radiusKm') || '25');
     const radiusKm = Number.isFinite(requestedRadius) ? Math.min(50, Math.max(5, requestedRadius)) : 25;
 
-    // Pre-filter within 50 km via fast Haversine and cap at 20 for Google Distance Matrix billing guardrail
+    const maxApproxKm =
+      scope === 'country' ? Infinity : scope === 'state' ? 500 : scope === 'district' ? 120 : 50;
+
+    // Pre-filter via fast Haversine and cap at 20 for Google Distance Matrix billing guardrail
     const preFiltered = candidateStores
       .map((st) => ({
         store: st,
         approxKm: haversineDistanceKm(userLat, userLng, st.latitude, st.longitude),
       }))
-      .filter((item) => item.approxKm <= 50)
+      .filter((item) => item.approxKm <= maxApproxKm)
       .sort((a, b) => a.approxKm - b.approxKm)
       .slice(0, 20);
 
-    const targetStores = preFiltered.length > 0 ? preFiltered.map((p) => p.store) : candidateStores.slice(0, 20);
+    const targetStores = preFiltered.map((p) => p.store);
 
     const distances = await getGoogleMapsDistances(
       userLat,
@@ -181,6 +184,9 @@ export async function GET(req: Request) {
     );
 
     const cleanUserPincode = pincodeParam.replace(/\D/g, '').slice(0, 6);
+    const userPinDistrictPrefix = cleanUserPincode.slice(0, 3);
+    const userPinStatePrefix = cleanUserPincode.slice(0, 2);
+
     const stores = targetStores
       .map((st, idx) => ({
         ...st,
@@ -190,7 +196,18 @@ export async function GET(req: Request) {
         distanceSource: distances[idx]?.source || 'gps_haversine',
         googleMapsUrl: getGoogleMapsDirectionsUrl(userLat, userLng, st.latitude, st.longitude),
       }))
-      .filter((st) => st.distanceKm <= radiusKm || (st.samePincode && st.distanceKm <= Math.max(radiusKm, 25)))
+      .filter((st) => {
+        if (scope === 'country') return true;
+        if (scope === 'state') {
+          const sameStatePin = Boolean(userPinStatePrefix && String(st.pincode || '').startsWith(userPinStatePrefix));
+          return sameStatePin || st.distanceKm <= 500;
+        }
+        if (scope === 'district') {
+          const sameDistrictPin = Boolean(userPinDistrictPrefix && String(st.pincode || '').startsWith(userPinDistrictPrefix));
+          return sameDistrictPin || st.distanceKm <= 100;
+        }
+        return st.distanceKm <= radiusKm || (st.samePincode && st.distanceKm <= Math.max(radiusKm, 25));
+      })
       .sort((a, b) => {
         if (a.samePincode !== b.samePincode) return a.samePincode ? -1 : 1;
         return a.distanceKm - b.distanceKm;

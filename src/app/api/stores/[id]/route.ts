@@ -11,13 +11,62 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
-    await shopPartnerStore.syncAccountsFromRedis().catch(() => []);
+    await Promise.all([
+      shopPartnerStore.syncAccountsFromRedis(true).catch(() => []),
+      shopPartnerStore.syncFromRedis(true).catch(() => []),
+    ]);
     const account = shopPartnerStore.accounts.find(
       (a) => a.shopId === id && a.status === 'ACTIVE'
     );
 
     if (!account) {
-      return NextResponse.json({ success: false, message: 'Store not found' }, { status: 404 });
+      const seller = await prisma.sellerProfile
+        .findFirst({ where: { id, isVerified: true }, include: { user: true } })
+        .catch(() => null);
+
+      if (seller) {
+        const pincode = '834001';
+        const coords = await geocodeAddress(`${seller.city}, ${seller.state}, ${pincode}, India`, pincode);
+        return NextResponse.json({
+          success: true,
+          store: {
+            shopId: seller.id,
+            shopName: seller.businessName,
+            address: `${seller.city}, ${seller.state}`,
+            city: seller.city,
+            pincode,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            phone: seller.user?.phone || null,
+            openingHours: '08:00 AM – 10:00 PM',
+            businessType: seller.isSHG ? 'SHG_COOPERATIVE' : 'KIRANA_GENERAL',
+          },
+        });
+      }
+
+      const storeRow = await prisma.store
+        .findFirst({ where: { OR: [{ id }, { storeCode: id }] } })
+        .catch(() => null);
+
+      if (!storeRow) {
+        return NextResponse.json({ success: false, message: 'Store not found' }, { status: 404 });
+      }
+
+      return NextResponse.json({
+        success: true,
+        store: {
+          shopId: storeRow.storeCode || storeRow.id,
+          shopName: storeRow.name,
+          address: storeRow.address,
+          city: storeRow.city,
+          pincode: '834001',
+          latitude: storeRow.latitude,
+          longitude: storeRow.longitude,
+          phone: null,
+          openingHours: '08:00 AM – 10:00 PM',
+          businessType: 'KIRANA_GENERAL',
+        },
+      });
     }
 
     let dbStore: { latitude: number; longitude: number; address: string; city: string } | null = null;

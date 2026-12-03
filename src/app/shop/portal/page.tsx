@@ -32,8 +32,10 @@ import {
   Printer,
   Volume2,
   VolumeX,
-  X
+  X,
+  Megaphone
 } from 'lucide-react';
+import { PartnerAdvertisementsTab } from '@/components/shop/PartnerAdvertisementsTab';
 import { Footer } from '@/components/Footer';
 import type { CsvProductRow } from '@/lib/shopPartnerStore';
 import { productImageLibrary } from '@/lib/productImageLibrary';
@@ -50,7 +52,7 @@ export default function ShopPartnerPortalPage() {
 
   // Live Store Order Management State
   const [storeOrders, setStoreOrders] = useState<any[]>([]);
-  const [activePortalTab, setActivePortalTab] = useState<'orders' | 'inventory' | 'finance'>('orders');
+  const [activePortalTab, setActivePortalTab] = useState<'orders' | 'inventory' | 'finance' | 'advertisements'>('orders');
   const [orderActionMsg, setOrderActionMsg] = useState<string | null>(null);
   const [verifyingOrder, setVerifyingOrder] = useState<any | null>(null);
   const [otpInput, setOtpInput] = useState('');
@@ -1294,6 +1296,19 @@ export default function ShopPartnerPortalPage() {
               <Building2 className="w-4 h-4" />
               <span>Financial Cockpit & Khata{partner?.creditLineAvailable ? ` (₹${partner.creditLineAvailable.toLocaleString('en-IN')})` : ''}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActivePortalTab('advertisements')}
+              className={`flex items-center space-x-2 px-5 py-2.5 rounded-xl font-extrabold text-xs transition cursor-pointer ${
+                activePortalTab === 'advertisements'
+                  ? 'bg-[#064E3B] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Megaphone className="w-4 h-4" />
+              <span>Apply for Advertisement</span>
+            </button>
           </div>
 
           {/* TAB 1: LIVE ORDERS & PACKING DESK */}
@@ -1652,6 +1667,18 @@ export default function ShopPartnerPortalPage() {
                 </button>
               </div>
             </div>
+          )}
+
+          {/* TAB 4: PARTNER ADVERTISEMENTS */}
+          {activePortalTab === 'advertisements' && partner && (
+            <PartnerAdvertisementsTab
+              partner={{
+                shopId: partner.shopId,
+                shopName: partner.shopName,
+                ownerName: partner.ownerName,
+                email: partner.email,
+              }}
+            />
           )}
 
           {/* TAB 2: INVENTORY & BULK CSV UPLOAD */}

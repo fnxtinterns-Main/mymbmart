@@ -29,6 +29,17 @@ export async function POST(req: Request) {
     }
 
     if (status === 'SUCCESS') {
+      if (order.paymentStatus === 'PAID') {
+        return NextResponse.json({
+          success: true,
+          alreadyPaid: true,
+          message: `Payment already confirmed for order #${order.orderNumber}.`,
+          orderNumber: order.orderNumber,
+          paymentStatus: 'PAID',
+          transactionRef: order.upiTransactionId,
+        });
+      }
+
       order.paymentStatus = 'PAID';
       order.upiTransactionId = transactionRef || `UPI-${Date.now()}`;
 

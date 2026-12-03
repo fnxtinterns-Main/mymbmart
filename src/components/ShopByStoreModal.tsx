@@ -96,6 +96,7 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
   const [newPincode, setNewPincode] = useState('');
   const [detectingGps, setDetectingGps] = useState(false);
   const [radiusKm, setRadiusKm] = useState<number>(25);
+  const [searchScope, setSearchScope] = useState<'radius' | 'district' | 'state' | 'country'>('radius');
   const [highlightedStoreId, setHighlightedStoreId] = useState<string | null>(null);
   const [gpsDenied, setGpsDenied] = useState(false);
   const [activeOrderStoreId, setActiveOrderStoreId] = useState<string | null>(() => getSelectedStore()?.shopId || null);
@@ -133,40 +134,52 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
   const onStoresUpdatedRef = useRef(onStoresUpdated);
   onStoresUpdatedRef.current = onStoresUpdated;
 
-  const fetchStores = useCallback(async (loc: CustomerLocation, forceRefresh = false) => {
-    const cached = !forceRefresh ? getCachedStoresForCoords<NearbyStoreItem>(loc.latitude, loc.longitude) : null;
-    if (cached) {
-      setStores(cached);
-      onStoresUpdatedRef.current?.(cached, loc);
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const { userId } = getCurrentUserIdentity();
-      const params = new URLSearchParams({
-        lat: String(loc.latitude),
-        lng: String(loc.longitude),
-        pincode: loc.pincode || '834001',
-        radiusKm: '50',
-        userId,
-      });
-      const res = await fetch(`/api/stores?${params.toString()}`, { cache: 'no-store' });
-      const data = await res.json();
-      if (data.success && Array.isArray(data.stores)) {
-        setCachedStoresForCoords(loc.latitude, loc.longitude, data.stores);
-        setStores(data.stores);
-        onStoresUpdatedRef.current?.(data.stores, loc);
-      } else {
-        setActionMsg({ type: 'error', text: data.message || 'Unable to load nearby stores.' });
+  const fetchStores = useCallback(
+    async (
+      loc: CustomerLocation,
+      forceRefresh = false,
+      scopeOverride?: 'radius' | 'district' | 'state' | 'country'
+    ) => {
+      const activeScope = scopeOverride || searchScope;
+      const useCache = activeScope === 'radius' && !forceRefresh;
+      const cached = useCache ? getCachedStoresForCoords<NearbyStoreItem>(loc.latitude, loc.longitude) : null;
+      if (cached) {
+        setStores(cached);
+        onStoresUpdatedRef.current?.(cached, loc);
+        return;
       }
-    } catch (err) {
-      console.error('Failed to fetch nearby stores:', err);
-      setActionMsg({ type: 'error', text: 'Network error while loading stores. Please try again.' });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+
+      setLoading(true);
+      try {
+        const { userId } = getCurrentUserIdentity();
+        const params = new URLSearchParams({
+          lat: String(loc.latitude),
+          lng: String(loc.longitude),
+          pincode: loc.pincode || '834001',
+          radiusKm: '50',
+          scope: activeScope,
+          userId,
+        });
+        const res = await fetch(`/api/stores?${params.toString()}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (data.success && Array.isArray(data.stores)) {
+          if (activeScope === 'radius') {
+            setCachedStoresForCoords(loc.latitude, loc.longitude, data.stores);
+          }
+          setStores(data.stores);
+          onStoresUpdatedRef.current?.(data.stores, loc);
+        } else {
+          setActionMsg({ type: 'error', text: data.message || 'Unable to load nearby stores.' });
+        }
+      } catch (err) {
+        console.error('Failed to fetch nearby stores:', err);
+        setActionMsg({ type: 'error', text: 'Network error while loading stores. Please try again.' });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [searchScope]
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -352,7 +365,8 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
     } catch {}
   };
 
-  const visibleStores = stores.filter((st) => st.distanceKm <= radiusKm);
+  const visibleStores =
+    searchScope === 'radius' ? stores.filter((st) => st.distanceKm <= radiusKm) : stores;
 
   const handleChooseActiveStore = (st: NearbyStoreItem) => {
     setSelectedStore({
@@ -470,24 +484,56 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
             </form>
           )}
 
-          {/* Radius Filter (cached client-side so radius switches never re-call Distance API) */}
+          {/* Radius & Region Filter */}
           <div className="flex items-center justify-between flex-wrap gap-2 pt-1">
-            <span className="text-[11px] font-bold text-slate-600">Search Radius:</span>
-            <div className="flex items-center gap-1.5" role="group" aria-label="Store search radius">
+            <span className="text-[11px] font-bold text-slate-600">Search Area:</span>
+            <div className="flex items-center flex-wrap gap-1.5" role="group" aria-label="Store search radius and region">
               {[5, 10, 25, 50].map((r) => (
                 <button
                   key={r}
                   type="button"
                   aria-label={`Filter stores within ${r} km`}
-                  aria-pressed={radiusKm === r}
-                  onClick={() => setRadiusKm(r)}
+                  aria-pressed={searchScope === 'radius' && radiusKm === r}
+                  onClick={() => {
+                    const prevScope = searchScope;
+                    setSearchScope('radius');
+                    setRadiusKm(r);
+                    if (prevScope !== 'radius') {
+                      fetchStores(location, false, 'radius');
+                    }
+                  }}
                   className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer ${
-                    radiusKm === r
+                    searchScope === 'radius' && radiusKm === r
                       ? 'bg-[#064E3B] text-white'
                       : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400'
                   }`}
                 >
                   {r} km
+                </button>
+              ))}
+              {(
+                [
+                  { id: 'district', label: 'Your District' },
+                  { id: 'state', label: 'Your State' },
+                  { id: 'country', label: 'Your Country' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-label={`Find stores in ${opt.label}`}
+                  aria-pressed={searchScope === opt.id}
+                  onClick={() => {
+                    setSearchScope(opt.id);
+                    fetchStores(location, true, opt.id);
+                  }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold transition cursor-pointer ${
+                    searchScope === opt.id
+                      ? 'bg-[#064E3B] text-white'
+                      : 'bg-white text-slate-700 border border-slate-200 hover:border-emerald-400'
+                  }`}
+                >
+                  {opt.label}
                 </button>
               ))}
             </div>
@@ -511,9 +557,9 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
           )}
         </div>
 
-        {/* Map + Store List (Map on top on mobile, side-by-side on desktop) */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-6">
+        {/* Map + Store List (Map fixed in place on desktop, store list scrolls independently) */}
+        <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-4 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-6 lg:h-full">
             <NearbyStoreMap
               stores={visibleStores}
               userCoords={{ latitude: location.latitude, longitude: location.longitude }}
@@ -536,7 +582,7 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
             />
           </div>
 
-          <div className="lg:col-span-6 space-y-3">
+          <div className="lg:col-span-6 lg:h-full lg:overflow-y-auto lg:pr-1 space-y-3">
           {loading ? (
             <div className="text-center py-12 text-xs text-slate-500">Finding nearest partner stores...</div>
           ) : visibleStores.length === 0 ? (
@@ -546,8 +592,15 @@ export const ShopByStoreModal: React.FC<ShopByStoreModalProps> = ({
                 We’re sorry, there are no partner stores nearby your location.
               </h4>
               <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                No approved MegaBachatMart partner stores were found within {radiusKm} km of{' '}
-                <strong className="text-slate-700">{location.label}</strong>. Try increasing the radius or changing your location above.
+                No approved MegaBachatMart partner stores were found{' '}
+                {searchScope === 'country'
+                  ? 'across the country'
+                  : searchScope === 'state'
+                  ? `in your state (${location.label})`
+                  : searchScope === 'district'
+                  ? `in your district (${location.label})`
+                  : `within ${radiusKm} km of ${location.label}`}
+                . Try expanding your search area or changing your location above.
               </p>
             </div>
           ) : (

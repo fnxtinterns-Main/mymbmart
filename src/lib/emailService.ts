@@ -441,3 +441,91 @@ export async function sendPartnerRejectionEmail(params: {
 
   return result.success;
 }
+
+export async function sendAdApprovalEmail(params: {
+  email: string;
+  ownerName?: string;
+  shopName: string;
+  shopId: string;
+  title: string;
+  discount?: string;
+  durationValue: number;
+  durationUnit: string;
+  expiresAt: string;
+}): Promise<boolean> {
+  const storeUrl = `https://mymbmart.com/shop?storeId=${encodeURIComponent(params.shopId)}`;
+  const html = buildBrandEmailLayout({
+    badge: 'Advertisement Approved',
+    title: 'Your Store Advertisement is Live!',
+    subtitle: 'MegaBachatMart Storefront Promotions',
+    preheader: `Your advertisement for ${params.shopName} has been approved and is now live.`,
+    bodyHtml: `
+      <p style="color: #0F172A; font-size: 16px; font-weight: 700; margin: 0 0 10px 0;">Namaste ${params.ownerName || 'Partner'} ji,</p>
+      <p style="color: #334155; font-size: 14px; line-height: 1.65; margin: 0 0 20px 0;">
+        Great news! Your advertisement request for <strong style="color: #064E3B;">${params.shopName}</strong> (<code style="font-family: monospace;">${params.shopId}</code>) has been approved by the MegaBachatMart Admin team and is now live on the storefront.
+      </p>
+      <div style="background-color: #F2FBF6; border: 1px solid #BBF7D0; border-left: 5px solid #16A34A; border-radius: 14px; padding: 18px 20px; margin: 0 0 22px 0;">
+        <p style="margin: 0 0 6px 0; font-size: 13px; color: #064E3B;"><strong>Ad Title:</strong> ${params.title}</p>
+        ${params.discount ? `<p style="margin: 0 0 6px 0; font-size: 13px; color: #064E3B;"><strong>Offer / Discount:</strong> ${params.discount}</p>` : ''}
+        <p style="margin: 0 0 6px 0; font-size: 13px; color: #064E3B;"><strong>Duration:</strong> ${params.durationValue} ${params.durationUnit}</p>
+        <p style="margin: 0; font-size: 13px; color: #334155;"><strong>Active Until:</strong> ${new Date(params.expiresAt).toLocaleString()}</p>
+      </div>
+      <div style="text-align: center; margin: 24px 0 8px 0;">
+        <a href="${storeUrl}" style="background-color: #16A34A; color: #FFFFFF; font-size: 14px; font-weight: 800; text-decoration: none; padding: 14px 30px; border-radius: 999px; display: inline-block;">
+          View Your Storefront &rarr;
+        </a>
+      </div>
+    `,
+  });
+
+  const result = await sendEmail({
+    to: params.email,
+    subject: `Approved! Your MegaBachatMart Advertisement for ${params.shopName} is Live`,
+    html,
+  });
+  return result.success;
+}
+
+export async function sendAdRejectionEmail(params: {
+  email: string;
+  ownerName?: string;
+  shopName: string;
+  shopId: string;
+  title: string;
+  reason?: string;
+}): Promise<boolean> {
+  const portalUrl = 'https://mymbmart.com/shop/portal';
+  const safeReason = (params.reason || 'Please review your advertisement poster, offer details, and store information and submit again.')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  const html = buildBrandEmailLayout({
+    badge: 'Advertisement Update',
+    title: 'Advertisement Request Not Approved',
+    subtitle: 'MegaBachatMart Storefront Promotions',
+    preheader: `Update regarding your advertisement request for ${params.shopName}.`,
+    bodyHtml: `
+      <p style="color: #0F172A; font-size: 16px; font-weight: 700; margin: 0 0 10px 0;">Namaste ${params.ownerName || 'Partner'} ji,</p>
+      <p style="color: #334155; font-size: 14px; line-height: 1.65; margin: 0 0 20px 0;">
+        Your advertisement request (<strong>${params.title}</strong>) for <strong style="color: #064E3B;">${params.shopName}</strong> (<code style="font-family: monospace;">${params.shopId}</code>) could not be approved at this time.
+      </p>
+      <div style="background-color: #FFF3EE; border: 1px solid #FFCCBC; border-left: 5px solid #FF5722; border-radius: 14px; padding: 18px 20px; margin: 0 0 22px 0;">
+        <h3 style="color: #E64A19; font-size: 12px; font-weight: 800; margin: 0 0 8px 0; text-transform: uppercase;">Reason / Admin Note</h3>
+        <p style="color: #0F172A; font-size: 14px; font-weight: 600; margin: 0;">${safeReason}</p>
+      </div>
+      <div style="text-align: center; margin: 24px 0 8px 0;">
+        <a href="${portalUrl}" style="background-color: #064E3B; color: #FFFFFF; font-size: 14px; font-weight: 800; text-decoration: none; padding: 14px 30px; border-radius: 999px; display: inline-block;">
+          Edit &amp; Resubmit in Partner Portal &rarr;
+        </a>
+      </div>
+    `,
+  });
+
+  const result = await sendEmail({
+    to: params.email,
+    subject: `Update on Your Advertisement Request for ${params.shopName}`,
+    html,
+  });
+  return result.success;
+}

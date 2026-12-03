@@ -61,3 +61,28 @@ export function setCachedStoresForCoords<T>(lat: number, lng: number, stores: T[
     sessionStorage.setItem(DISTANCE_CACHE_KEY, JSON.stringify(map));
   } catch {}
 }
+
+/**
+ * Matches a product's producerName against a store ID/name consistently across
+ * store product counting and storefront catalog filtering.
+ */
+export function doesProductBelongToStore(
+  producerName: string | null | undefined,
+  shopId?: string | null,
+  shopName?: string | null,
+  pincode?: string | null
+): boolean {
+  const prod = String(producerName || '');
+  const prodLower = prod.toLowerCase();
+  const cleanId = String(shopId || '').trim().toLowerCase();
+  const cleanName = String(shopName || '').trim().toLowerCase();
+
+  if (!cleanId && !cleanName) return true;
+  if (cleanId && prodLower.includes(`[${cleanId}]`)) return true;
+  if (/\[[^\]]+\]/.test(prodLower)) return false;
+  if (!cleanName) return false;
+  if (pincode) {
+    return prodLower.includes(cleanName) && prod.includes(pincode);
+  }
+  return prodLower.includes(cleanName);
+}

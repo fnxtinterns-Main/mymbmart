@@ -7,6 +7,7 @@ import { Navbar } from '@/components/Navbar';
 import { HeroSection } from '@/components/HeroSection';
 import { CartDrawer } from '@/components/CartDrawer';
 import { AuthModal } from '@/components/AuthModal';
+import { AdvertisementMarquee } from '@/components/AdvertisementMarquee';
 import { OrderTrackingModal } from '@/components/OrderTrackingModal';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Footer } from '@/components/Footer';
@@ -141,6 +142,9 @@ export default function Home() {
             window.location.href = '/savings';
           }}
         />
+
+        {/* Scrolling Storefront Advertisements */}
+        <AdvertisementMarquee />
 
         {/* 2. Visual Categories & Plus Benefits Row (Matching Picture 5 Exactly) */}
         <section className="w-[94%] sm:w-[92%] md:w-[90%] max-w-[80rem] mx-auto">

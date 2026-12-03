@@ -131,8 +131,8 @@ export const MerchantOnboardingTab: React.FC = () => {
         console.warn('Direct admin merchants fetch notice:', err);
       }
 
-      // Cross-subdomain fallback if running under admin. subdomain
-      if (loadedApps.length === 0 && typeof window !== 'undefined' && window.location.hostname.includes('admin.')) {
+      // Cross-subdomain sync when running under admin. subdomain (always merge from mymbmart.com)
+      if (typeof window !== 'undefined' && window.location.hostname.includes('admin.')) {
         try {
           const crossRes = await fetch('https://mymbmart.com/api/v1/admin/merchants', {
             credentials: 'include',
@@ -140,9 +140,14 @@ export const MerchantOnboardingTab: React.FC = () => {
             cache: 'no-store',
           });
           const crossData = await crossRes.json();
-          if (crossData.success && Array.isArray(crossData.applications) && crossData.applications.length > 0) {
-            loadedApps = crossData.applications;
-            loadedMetrics = crossData.metrics;
+          if (crossRes.ok && crossData.success && Array.isArray(crossData.applications)) {
+            const seenIds = new Set(crossData.applications.map((a: any) => a.id));
+            const merged = [
+              ...crossData.applications,
+              ...loadedApps.filter((a) => !seenIds.has(a.id)),
+            ];
+            loadedApps = merged;
+            loadedMetrics = crossData.metrics || loadedMetrics;
             apiErrorMsg = null;
           }
         } catch {}
@@ -236,32 +241,41 @@ export const MerchantOnboardingTab: React.FC = () => {
     setTimeout(() => setCopiedField(null), 2500);
   };
 
+  const postMerchantAction = async (payload: Record<string, any>) => {
+    const adminBearer =
+      typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(adminBearer ? { Authorization: `Bearer ${adminBearer}` } : {}),
+    };
+    const isSubdomainAdmin =
+      typeof window !== 'undefined' && window.location.hostname.includes('admin.');
+    const endpoint = isSubdomainAdmin
+      ? 'https://mymbmart.com/api/v1/admin/merchants'
+      : '/api/v1/admin/merchants';
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    return res.json();
+  };
+
   const handleApprove = async () => {
     if (!selectedApp) return;
     setIsProcessing(true);
     setFeedbackMessage(null);
 
     try {
-      const adminBearer =
-        typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
-      const res = await fetch('/api/v1/admin/merchants', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(adminBearer ? { Authorization: `Bearer ${adminBearer}` } : {}),
-        },
-        body: JSON.stringify({
-          action: 'APPROVE',
-          applicationId: selectedApp.id,
-          customShopId,
-          customPassword,
-          adminNotes,
-          adminName: 'Chief Operations Officer (Ranchi HQ)',
-        }),
+      const data = await postMerchantAction({
+        action: 'APPROVE',
+        applicationId: selectedApp.id,
+        customShopId,
+        customPassword,
+        adminNotes,
+        adminName: 'Chief Operations Officer (Ranchi HQ)',
       });
-
-      const data = await res.json();
       setIsProcessing(false);
 
       if (data.success) {
@@ -306,22 +320,11 @@ export const MerchantOnboardingTab: React.FC = () => {
     setRejectError('');
     setIsProcessing(true);
     try {
-      const adminBearer =
-        typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
-      const res = await fetch('/api/v1/admin/merchants', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(adminBearer ? { Authorization: `Bearer ${adminBearer}` } : {}),
-        },
-        body: JSON.stringify({
-          action: 'REJECT',
-          applicationId: selectedApp.id,
-          reason: finalRejectReason,
-        }),
+      const data = await postMerchantAction({
+        action: 'REJECT',
+        applicationId: selectedApp.id,
+        reason: finalRejectReason,
       });
-      const data = await res.json();
       setIsProcessing(false);
       if (data.success) {
         try {
@@ -358,21 +361,10 @@ export const MerchantOnboardingTab: React.FC = () => {
     }
     setIsProcessing(true);
     try {
-      const adminBearer =
-        typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
-      const res = await fetch('/api/v1/admin/merchants', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(adminBearer ? { Authorization: `Bearer ${adminBearer}` } : {}),
-        },
-        body: JSON.stringify({
-          action: 'DELETE',
-          applicationId: app.id,
-        }),
+      const data = await postMerchantAction({
+        action: 'DELETE',
+        applicationId: app.id,
       });
-      const data = await res.json();
       setIsProcessing(false);
       if (data.success) {
         try {

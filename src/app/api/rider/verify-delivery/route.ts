@@ -22,6 +22,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
+    if (['CANCELLED', 'REFUNDED'].includes(order.status)) {
+      return NextResponse.json(
+        { success: false, error: `Cannot verify delivery for ${order.status.toLowerCase()} order.` },
+        { status: 400 }
+      );
+    }
+
+    if (order.status === 'DELIVERED' || order.cashbackCredited) {
+      return NextResponse.json({
+        success: true,
+        alreadyDelivered: true,
+        message: `Order #${order.orderNumber} was already delivered and settled.`,
+        orderNumber: order.orderNumber,
+      });
+    }
+
     // Rate Limiting: Max 5 incorrect OTP attempts per order
     const rateLimitKey = `rate-limit:otp-verify:${order.id}`;
     if (isRedisConfigured()) {
@@ -62,6 +78,7 @@ export async function POST(req: Request) {
 
     // Mark as DELIVERED
     updateOrderStatus(order.id, 'DELIVERED');
+    order.cashbackCredited = true;
 
     // Generate cryptographic SmartChain proof hash
     const blockPayload = `${order.orderNumber}:${order.totalPayable}:${Date.now()}:${order.deliveryOtp}`;
@@ -90,8 +107,11 @@ export async function POST(req: Request) {
             },
           });
 
-          // 2. Credit Customer Delivery Cashback
-          if (order.userId && order.cashbackEarnable > 0) {
+          // 2. Credit Customer Delivery Cashback (idempotent per orderId)
+          const existingCashback = await tx.rewardLedger.findFirst({
+            where: { orderId: order.id, entryType: 'CREDIT_PURCHASE_CASHBACK' },
+          });
+          if (!existingCashback && order.userId && order.cashbackEarnable > 0) {
             const customerUser = await tx.user.findFirst({
               where: { OR: [{ id: order.userId }, { memberId: order.userId }] },
               include: { 

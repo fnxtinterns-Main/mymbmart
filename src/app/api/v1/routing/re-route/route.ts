@@ -1,10 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { routingEngine, RoutingOrderContext } from '@/lib/routingEngine';
+import { isAdminAuthorized, getJwtSecret } from '@/lib/securityUtils';
 
 // POST /api/v1/routing/re-route
 // Fallback re-routing triggered by shop rejection or SLA breach
 export async function POST(req: NextRequest) {
   try {
+    let isAuthorized = isAdminAuthorized(req);
+    if (!isAuthorized) {
+      const cookieHeader = req.headers.get('cookie') || '';
+      const partnerMatch = cookieHeader.match(/mbm_partner_session=([^;]+)/);
+      if (partnerMatch) {
+        try {
+          const jwt = require('jsonwebtoken');
+          const decoded: any = jwt.verify(partnerMatch[1], getJwtSecret(), { algorithms: ['HS256'] });
+          if (decoded?.role === 'SHOP_PARTNER' || decoded?.shopId) isAuthorized = true;
+        } catch {}
+      }
+    }
+    if (!isAuthorized) {
+      return NextResponse.json({ error: { code: 'UNAUTHORIZED', message: 'Partner or Admin session required.' } }, { status: 401 });
+    }
     const body = await req.json();
     const {
       order_id,

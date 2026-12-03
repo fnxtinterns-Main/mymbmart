@@ -398,18 +398,19 @@ export async function POST(req: Request) {
           }
         }
 
-        // 2b. Deduct applied wallet credits atomically from PostgreSQL RewardAccount
+        // 2b. Deduct applied wallet credits atomically from PostgreSQL RewardAccount (prevent negative balance)
         if (newOrder.creditDeduction > 0) {
-          const userReward = await tx.rewardAccount.findUnique({
-            where: { userId: dbUser.id },
+          const walletUpdated = await tx.rewardAccount.updateMany({
+            where: {
+              userId: dbUser.id,
+              balance: { gte: newOrder.creditDeduction },
+            },
+            data: {
+              balance: { decrement: newOrder.creditDeduction },
+            },
           });
-          if (userReward) {
-            await tx.rewardAccount.update({
-              where: { userId: dbUser.id },
-              data: {
-                balance: { decrement: newOrder.creditDeduction },
-              },
-            });
+          if (walletUpdated.count === 0) {
+            throw new Error('Insufficient wallet credit balance.');
           }
         }
 
