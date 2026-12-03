@@ -1,38 +1,37 @@
 import { NextResponse } from 'next/server';
 import { syncOrdersFromRedis } from '@/lib/ordersStore';
-import { isAdminAuthorized, getJwtSecret } from '@/lib/securityUtils';
+import { isAdminAuthorized, getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
+function getOrderCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const allowed =
+    origin === 'https://admin.mymbmart.com' ||
+    origin === 'https://mymbmart.com' ||
+    origin === 'https://www.mymbmart.com' ||
+    origin.startsWith('http://localhost:');
+  if (!allowed) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  };
+}
+
 export async function GET(req: Request) {
+  const corsHeaders = getOrderCorsHeaders(req);
   try {
-    const cookieHeader = req.headers.get('cookie') || '';
     const isAdmin = isAdminAuthorized(req);
+    const authUser = getAuthenticatedCustomer(req);
+    const sessionUserId = authUser?.userId || authUser?.memberId || null;
+    const sessionPhone = authUser?.phone || null;
 
-    // Extract customer session from cryptographic JWT cookie
-    let sessionUserId: string | null = null;
-    let sessionPhone: string | null = null;
-    const sessionMatch = cookieHeader.match(/mbm_session=([^;]+)/);
-    if (sessionMatch) {
-      try {
-        const { default: jwt } = await import('jsonwebtoken');
-        const decoded: any = jwt.verify(sessionMatch[1], getJwtSecret(), { algorithms: ['HS256'] });
-        if (decoded?.userId) sessionUserId = decoded.userId;
-        if (decoded?.phone) sessionPhone = decoded.phone;
-      } catch {}
-    }
-
-    if (!isAdmin && !sessionUserId && process.env.NODE_ENV === 'production') {
+    if (!isAdmin && !sessionUserId) {
       return NextResponse.json(
-        { error: 'Unauthorized. Admin credentials or active session required.' }, 
-        { 
-          status: 401,
-          headers: {
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Methods': 'GET, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          }
-        }
+        { error: 'Unauthorized. Admin credentials or active session required.' },
+        { status: 401, headers: corsHeaders }
       );
     }
 
@@ -83,17 +82,14 @@ export async function GET(req: Request) {
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      count: orders.length,
-      orders,
-    }, {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      }
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        count: orders.length,
+        orders,
+      },
+      { headers: corsHeaders }
+    );
   } catch (error: any) {
     return NextResponse.json(
       { success: false, message: error.message || 'Failed to fetch orders' },

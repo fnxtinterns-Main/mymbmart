@@ -50,7 +50,7 @@ export async function GET(
       const partnerTokenMatch = cookieHeader.match(/mbm_partner_session=([^;]+)/);
       if (partnerTokenMatch) {
         try {
-          const decoded: any = jwt.verify(partnerTokenMatch[1], JWT_SECRET);
+          const decoded: any = jwt.verify(partnerTokenMatch[1], JWT_SECRET, { algorithms: ['HS256'] });
           if (['STORE_MANAGER', 'SELLER', 'ADMIN', 'SHOP_PARTNER'].includes(decoded?.role)) {
             isStaffOrAdmin = true;
           }
@@ -68,7 +68,7 @@ export async function GET(
 
       if (customerToken) {
         try {
-          const decoded: any = jwt.verify(customerToken, JWT_SECRET);
+          const decoded: any = jwt.verify(customerToken, JWT_SECRET, { algorithms: ['HS256'] });
           if (decoded?.userId) callerUserId = decoded.userId;
           if (decoded?.role === 'ADMIN' || decoded?.role === 'SUPER_ADMIN') isStaffOrAdmin = true;
         } catch {}

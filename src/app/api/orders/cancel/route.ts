@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getOrderByIdAsync, updateOrderStatus, ordersStore } from '@/lib/ordersStore';
 import { getCatalogProducts } from '@/lib/catalog';
 import { redisSet, redisGet, isRedisConfigured } from '@/lib/redis';
-import { getJwtSecret } from '@/lib/securityUtils';
+import { isAdminAuthorized, getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,49 +20,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: 'Order not found' }, { status: 404 });
     }
 
-    // Verify caller ownership or admin status
-    const cookieHeader = req.headers.get('cookie') || '';
-    const authHeader = req.headers.get('authorization') || '';
-    const JWT_SECRET = getJwtSecret();
-    const ADMIN_PIN = process.env.ADMIN_PIN || (process.env.NODE_ENV !== 'production' ? 'MBM@Admin2026' : '');
-
-    let callerUserId: string | null = null;
-    let isCallerAdmin = false;
-
-    if (authHeader.startsWith('Bearer ')) {
-      const token = authHeader.slice(7).trim();
-      if (ADMIN_PIN && token === ADMIN_PIN) isCallerAdmin = true;
-      try {
-        const { default: jwt } = await import('jsonwebtoken');
-        const decoded: any = jwt.verify(token, JWT_SECRET);
-        if (decoded?.role === 'ADMIN' || decoded?.role === 'SUPER_ADMIN') isCallerAdmin = true;
-        if (decoded?.userId) callerUserId = decoded.userId;
-      } catch {}
-    }
-
-    const adminTokenMatch = cookieHeader.match(/mbm_admin_token=([^;]+)/);
-    if (adminTokenMatch) {
-      try {
-        const { default: jwt } = await import('jsonwebtoken');
-        const decoded: any = jwt.verify(adminTokenMatch[1], JWT_SECRET);
-        if (decoded?.role === 'ADMIN' || decoded?.role === 'SUPER_ADMIN') isCallerAdmin = true;
-      } catch {}
-    }
-
-    const sessionMatch = cookieHeader.match(/mbm_session=([^;]+)/);
-    if (sessionMatch) {
-      try {
-        const { default: jwt } = await import('jsonwebtoken');
-        const decoded: any = jwt.verify(sessionMatch[1], JWT_SECRET);
-        if (decoded?.userId) callerUserId = decoded.userId;
-      } catch {}
-    }
+    // Verify caller ownership or admin status via shared cryptographic helpers
+    const isCallerAdmin = isAdminAuthorized(req);
+    const authUser = getAuthenticatedCustomer(req);
+    const callerUserId = authUser?.userId || authUser?.memberId || authUser?.phone || null;
 
     const cleanPhone = (phone || '').replace(/\D/g, '');
     const orderPhone = (order.userPhone || (order as any).customerPhone || '').replace(/\D/g, '');
     const isGuestVerified = Boolean(
-      (otp && (otp === order.deliveryOtp || otp === order.pickupDetails?.pickupOtp)) ||
-      (cleanPhone && orderPhone && cleanPhone.slice(-10) === orderPhone.slice(-10) && otp && otp === order.deliveryOtp)
+      cleanPhone &&
+      orderPhone &&
+      cleanPhone.slice(-10) === orderPhone.slice(-10) &&
+      otp &&
+      (otp === order.deliveryOtp || otp === order.pickupDetails?.pickupOtp)
     );
 
     const isOwner = Boolean(
