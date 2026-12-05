@@ -9,11 +9,27 @@ interface BeforeInstallPromptEvent extends Event {
 
 const APP_BUILD_ID = process.env.NEXT_PUBLIC_APP_BUILD_ID || 'v2';
 
+function getBrowserInstallHint(ua: string): string {
+  if (/FBAN|FBAV|Instagram|WhatsApp|Line|Snapchat/i.test(ua)) {
+    return 'Tap the menu (⋮ / •••) and choose "Open in Chrome" or "Open in Browser", then tap Install / Add to Home Screen.';
+  }
+  if (/iphone|ipad|ipod/i.test(ua)) {
+    return 'Tap the Share button at the bottom/top of your browser, then tap "Add to Home Screen".';
+  }
+  if (/firefox|fxios/i.test(ua)) {
+    return 'Tap the browser menu (⋮) and choose "Install" or "Add to Home screen".';
+  }
+  return 'Tap your browser menu (⋮ or ☰) and choose "Install app" or "Add to Home screen".';
+}
+
 export function PwaUpdater() {
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(null);
+  const [serverUpdateAvailable, setServerUpdateAvailable] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showIosInstall, setShowIosInstall] = useState(false);
+  const [isMobileBrowser, setIsMobileBrowser] = useState(false);
+  const [installHint, setInstallHint] = useState('');
+  const [showManualGuide, setShowManualGuide] = useState(false);
   const [dismissedInstall, setDismissedInstall] = useState(false);
 
   useEffect(() => {
@@ -24,25 +40,41 @@ export function PwaUpdater() {
       (window.navigator as any).standalone === true;
 
     const ua = window.navigator.userAgent || '';
-    const isIos = /iphone|ipad|ipod/i.test(ua) && !(window as any).MSStream;
-    if (isIos && !isStandalone) {
-      setShowIosInstall(true);
+    const isMobile = /android|iphone|ipad|ipod|mobile|opera mini|iemobile/i.test(ua);
+    if (isMobile && !isStandalone) {
+      setIsMobileBrowser(true);
+      setInstallHint(getBrowserInstallHint(ua));
     }
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault();
       if (!isStandalone) {
         setInstallPrompt(e as BeforeInstallPromptEvent);
+        setShowManualGuide(false);
       }
     };
     const onAppInstalled = () => {
       setInstallPrompt(null);
-      setShowIosInstall(false);
+      setIsMobileBrowser(false);
+      setShowManualGuide(false);
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onAppInstalled);
 
+    const checkServerBuild = async () => {
+      try {
+        const res = await fetch('/api/health', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const liveSha = data?.commitSha;
+        if (liveSha && liveSha !== 'local' && APP_BUILD_ID !== 'v2' && liveSha !== APP_BUILD_ID) {
+          setServerUpdateAvailable(true);
+        }
+      } catch {}
+    };
+
     if (!('serviceWorker' in navigator)) {
+      checkServerBuild();
       return () => {
         window.removeEventListener('beforeinstallprompt', onBeforeInstall);
         window.removeEventListener('appinstalled', onAppInstalled);
@@ -71,6 +103,7 @@ export function PwaUpdater() {
 
     const checkForUpdate = () => {
       registration?.update().catch(() => {});
+      checkServerBuild();
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') checkForUpdate();
@@ -89,7 +122,7 @@ export function PwaUpdater() {
           watchWorker(reg.installing);
         });
 
-        reg.update().catch(() => {});
+        checkForUpdate();
         intervalId = setInterval(checkForUpdate, 15 * 60 * 1000);
       })
       .catch((err) => console.warn('Service worker registration failed:', err));
@@ -109,20 +142,32 @@ export function PwaUpdater() {
     };
   }, []);
 
-  const handleUpdate = () => {
-    if (!waitingWorker || updating) return;
+  const handleUpdate = async () => {
+    if (updating) return;
     setUpdating(true);
-    waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+    if (waitingWorker) {
+      waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+      setTimeout(() => window.location.reload(), 1500);
+      return;
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys().catch(() => []);
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    window.location.reload();
   };
 
   const handleInstall = async () => {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    await installPrompt.userChoice;
-    setInstallPrompt(null);
+    if (installPrompt) {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+      setInstallPrompt(null);
+      return;
+    }
+    setShowManualGuide((prev) => !prev);
   };
 
-  if (waitingWorker) {
+  if (waitingWorker || serverUpdateAvailable) {
     return (
       <div className="fixed bottom-4 right-4 z-50">
         <button
@@ -137,21 +182,21 @@ export function PwaUpdater() {
     );
   }
 
-  const canShowInstall = !dismissedInstall && (Boolean(installPrompt) || showIosInstall);
+  const canShowInstall = !dismissedInstall && (Boolean(installPrompt) || isMobileBrowser);
   if (!canShowInstall) return null;
 
   return (
     <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-sm">
-      {installPrompt && (
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl border border-slate-700">
-          <span>Install MegaBachatMart App</span>
+      <div className="rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl border border-slate-700">
+        <div className="flex items-center justify-between gap-3">
+          <span className="font-medium">Install MegaBachatMart App</span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleInstall}
-              className="rounded-lg bg-emerald-500 px-3 py-1.5 font-semibold text-white hover:bg-emerald-400 transition cursor-pointer"
+              className="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-400 transition cursor-pointer"
             >
-              Install
+              {installPrompt ? 'Install' : showManualGuide ? 'Hide Steps' : 'Install'}
             </button>
             <button
               type="button"
@@ -163,24 +208,12 @@ export function PwaUpdater() {
             </button>
           </div>
         </div>
-      )}
-
-      {!installPrompt && showIosInstall && (
-        <div className="flex items-start justify-between gap-3 rounded-xl bg-slate-900 px-4 py-3 text-xs text-white shadow-xl border border-slate-700">
-          <span>
-            Install <strong>MegaBachatMart</strong>: tap <strong>Share</strong> then{' '}
-            <strong>Add to Home Screen</strong>.
-          </span>
-          <button
-            type="button"
-            onClick={() => setDismissedInstall(true)}
-            aria-label="Dismiss install prompt"
-            className="rounded-lg px-1.5 py-0.5 text-slate-400 hover:text-white cursor-pointer"
-          >
-            ✕
-          </button>
-        </div>
-      )}
+        {!installPrompt && showManualGuide && installHint && (
+          <p className="mt-2 pt-2 border-t border-slate-700 text-xs text-slate-300 leading-relaxed">
+            {installHint}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
