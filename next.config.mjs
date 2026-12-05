@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  env: {
+    NEXT_PUBLIC_APP_BUILD_ID:
+      process.env.GIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || Date.now().toString(),
+  },
   output: process.env.NEXT_EXPORT === 'true' ? 'export' : undefined,
   images: {
     unoptimized: true,

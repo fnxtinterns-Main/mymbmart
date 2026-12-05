@@ -33,6 +33,12 @@
   ExpiresByType image/svg+xml "access plus 1 year"
 </IfModule>
 
+<FilesMatch "^(sw\.js|manifest\.json)$">
+  <IfModule mod_headers.c>
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </IfModule>
+</FilesMatch>
+
 # Enable Gzip Compression
 <IfModule mod_deflate.c>
   AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css application/javascript application/json

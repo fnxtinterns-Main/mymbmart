@@ -18,13 +18,13 @@ import jwt from 'jsonwebtoken';
 import { getJwtSecret } from '../src/lib/securityUtils.ts';
 
 // 2. Verify Admin Authorization protection helper
-const unauthReq = new Request('http://localhost:3000/api/admin/products', { method: 'POST' });
+const unauthReq = new Request('http://localhost:3000/api/admin/inventory', { method: 'POST' });
 // In production mode simulation:
 process.env.NODE_ENV = 'production';
 assert.strictEqual(isAdminAuthorized(unauthReq), false, 'Unauthenticated request must be denied');
 
 const validAdminToken = jwt.sign({ role: 'ADMIN', email: 'admin@mbm.com' }, getJwtSecret(), { algorithm: 'HS256' });
-const authReq = new Request('http://localhost:3000/api/admin/products', {
+const authReq = new Request('http://localhost:3000/api/admin/inventory', {
   method: 'POST',
   headers: { cookie: `mbm_admin_token=${validAdminToken}` }
 });

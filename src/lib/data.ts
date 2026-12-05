@@ -1,4 +1,4 @@
-import type { UserProfile, WalletState, Transaction, ProductItem } from './types';
+import type { UserProfile, WalletState, Transaction } from './types';
 
 export const initialUser: UserProfile = {
   id: '',
@@ -27,5 +27,3 @@ export const initialWallet: WalletState = {
 export const initialTransactions: Transaction[] = [];
 
 export const monthlySavings: Array<{ month: string; amount: number }> = [];
-
-export const sampleProducts: ProductItem[] = [];

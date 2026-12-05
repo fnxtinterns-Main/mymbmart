@@ -50,9 +50,10 @@ test.describe('MegaBachatMart — E2E Real Browser Regression Suite', () => {
   });
 
   test('6. Admin portal login grants access with seed master credentials', async ({ page }) => {
+    try { (await import('dotenv')).config(); } catch {}
     await page.goto('/admin/login');
-    await page.getByLabel(/email|store id/i).fill('test@test.com');
-    await page.getByLabel(/password|passcode/i).fill('MBM#Test001@2026');
+    await page.getByLabel(/email|store id/i).fill(process.env.ADMIN_EMAIL || '');
+    await page.getByLabel(/password|passcode/i).fill(process.env.ADMIN_PIN || '');
     await page.getByRole('button', { name: /sign in/i }).click();
 
     await expect(page).toHaveURL(/\/admin(\?|$)/);
@@ -137,8 +138,9 @@ test.describe('MegaBachatMart — E2E Real Browser Regression Suite', () => {
     const adminContext = await browser.newContext();
     const adminPage = await adminContext.newPage();
     await adminPage.goto('/admin/login');
-    await adminPage.getByLabel(/email|store id/i).fill('test@test.com');
-    await adminPage.getByLabel(/password|passcode/i).fill('MBM#Test001@2026');
+    try { (await import('dotenv')).config(); } catch {}
+    await adminPage.getByLabel(/email|store id/i).fill(process.env.ADMIN_EMAIL || '');
+    await adminPage.getByLabel(/password|passcode/i).fill(process.env.ADMIN_PIN || '');
     await adminPage.getByRole('button', { name: /sign in/i }).click();
 
     await expect(adminPage).toHaveURL(/\/admin/);

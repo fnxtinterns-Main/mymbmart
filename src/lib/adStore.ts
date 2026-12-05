@@ -221,20 +221,8 @@ export async function saveAdvertisements(ads: AdvertisementItem[]): Promise<void
           },
         });
       }
-      const buf = Buffer.from(JSON.stringify(ads), 'utf8');
-      await prisma.storedFile.upsert({
-        where: { filename: DB_MANIFEST_FILENAME },
-        update: { data: buf, size: buf.length, mimeType: 'application/json', category: 'advertisement_meta' },
-        create: {
-          filename: DB_MANIFEST_FILENAME,
-          category: 'advertisement_meta',
-          mimeType: 'application/json',
-          size: buf.length,
-          data: buf,
-        },
-      });
     } catch (err) {
-      console.warn('Advertisement DB manifest save notice:', err);
+      console.warn('Advertisement DB item batch save notice:', err);
     }
   }
 }

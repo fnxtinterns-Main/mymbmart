@@ -4,7 +4,7 @@ import { prisma } from '../src/lib/prisma.ts';
 async function main() {
   console.log('\n======================================================');
   console.log('⚙️ TESTING TRANSACTIONAL OUTBOX WORKER & LOCKING');
-  console.log('Target: AWS EC2 PostgreSQL (13.205.112.255:5432 / mymbmart)');
+  console.log('Target: PostgreSQL (via DATABASE_URL)');
   console.log('======================================================\n');
 
   const workerA = new OutboxWorkerService({ workerId: 'test-worker-alpha', maxRetries: 3 });
@@ -12,6 +12,14 @@ async function main() {
 
   // 1. Seed 4 test outbox events
   const batchId = Date.now();
+  await prisma.outboxEvent.deleteMany({
+    where: {
+      OR: [
+        { idempotencyKey: { startsWith: 'test-evt-' } },
+        { idempotencyKey: { startsWith: 'abandoned-evt-' } },
+      ],
+    },
+  });
   console.log('▶ [1/5] Seeding test OutboxEvents in PostgreSQL...');
   const eventKeys = [
     `test-evt-1-${batchId}`,
@@ -140,6 +148,15 @@ async function main() {
     throw new Error('Recovered event was not marked COMPLETED!');
   }
   console.log('✅ PASS: Abandoned event recovered and completed successfully.');
+
+  await prisma.outboxEvent.deleteMany({
+    where: {
+      OR: [
+        { idempotencyKey: { startsWith: 'test-evt-' } },
+        { idempotencyKey: { startsWith: 'abandoned-evt-' } },
+      ],
+    },
+  });
 
   console.log('\n🎉 ALL OUTBOX WORKER CONCURRENCY & RECOVERY TESTS PASSED 100%!\n');
 }

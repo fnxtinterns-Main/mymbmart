@@ -134,8 +134,9 @@ test.describe('Golden Path — Guest to Paid Order', () => {
     const adminPage = await adminContext.newPage();
 
     await adminPage.goto('/admin/login');
-    await adminPage.getByLabel(/email|store id/i).fill('test@test.com');
-    await adminPage.getByLabel(/password|passcode/i).fill('MBM#Test001@2026');
+    try { (await import('dotenv')).config(); } catch {}
+    await adminPage.getByLabel(/email|store id/i).fill(process.env.ADMIN_EMAIL || '');
+    await adminPage.getByLabel(/password|passcode/i).fill(process.env.ADMIN_PIN || '');
     await adminPage.getByRole('button', { name: /sign in/i }).click();
 
     // Wait for login redirect to admin orders

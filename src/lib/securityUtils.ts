@@ -16,7 +16,9 @@ export function getJwtSecret(): string {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('FATAL: JWT_SECRET environment variable is missing in production.');
     }
-    return 'megabachatmart-smartchain-secret-key-2026';
+    const g = globalThis as typeof globalThis & { __mbmDevJwtSecret?: string };
+    g.__mbmDevJwtSecret ??= crypto.randomBytes(32).toString('hex');
+    return g.__mbmDevJwtSecret;
   }
   return secret;
 }
@@ -198,5 +200,27 @@ export function getAuthenticatedCustomer(req: Request): AuthenticatedCustomer | 
   } catch {
     return null;
   }
+}
+
+/**
+ * Returns strict CORS headers for trusted MegaBachatMart origins.
+ */
+export function getAllowedCorsHeaders(
+  req: Request,
+  methods = 'GET, POST, OPTIONS'
+): Record<string, string> {
+  const origin = req.headers.get('origin') || '';
+  const allowed =
+    origin === 'https://admin.mymbmart.com' ||
+    origin === 'https://mymbmart.com' ||
+    origin === 'https://www.mymbmart.com' ||
+    origin.startsWith('http://localhost:');
+  if (!allowed) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': methods,
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  };
 }
 

@@ -23,6 +23,12 @@ html {
   }
 }
 
+@media (min-width: 1920px) {
+  html {
+    font-size: 18px; /* Crisp scaling for Full HD & Android TV browsers */
+  }
+}
+
 @media (min-width: 2560px) {
   html {
     font-size: 20px; /* Crisp scaling for QHD / 4K displays */

@@ -1,0 +1,8 @@
+# Require code owner review on critical application, database, and CI/CD paths
+* @fnxtinterns-Main
+/src/app/api/ @fnxtinterns-Main
+/src/lib/ @fnxtinterns-Main
+/prisma/ @fnxtinterns-Main
+/.github/workflows/ @fnxtinterns-Main
+/Dockerfile @fnxtinterns-Main
+/docker-compose.yml @fnxtinterns-Main

@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('\n======================================================');
   console.log('🔍 PRODUCTION DATABASE MIGRATION VERIFICATION AUDIT');
-  console.log('Target: AWS EC2 PostgreSQL (13.205.112.255:5432 / mymbmart)');
+  console.log('Target: PostgreSQL (via DATABASE_URL)');
   console.log('======================================================\n');
 
   console.log('▶ [1/5] Querying "_prisma_migrations" table:');

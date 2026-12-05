@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { prisma } from '@/lib/prisma';
-import { getJwtSecret, isAdminAuthorized } from '@/lib/securityUtils';
+import { getAllowedCorsHeaders, getJwtSecret, isAdminAuthorized } from '@/lib/securityUtils';
 import { sendAdApprovalEmail, sendAdRejectionEmail } from '@/lib/emailService';
 import {
   type AdDurationUnit,
@@ -156,19 +156,7 @@ async function deleteStoredAdImage(imageUrl?: string): Promise<void> {
 }
 
 function getCorsHeaders(req: Request): Record<string, string> {
-  const origin = req.headers.get('origin') || '';
-  const allowed =
-    origin === 'https://admin.mymbmart.com' ||
-    origin === 'https://mymbmart.com' ||
-    origin === 'https://www.mymbmart.com' ||
-    origin.startsWith('http://localhost:');
-  if (!allowed) return {};
-  return {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  };
+  return getAllowedCorsHeaders(req, 'GET, POST, PATCH, DELETE, OPTIONS');
 }
 
 export async function OPTIONS(req: Request) {

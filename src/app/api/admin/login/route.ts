@@ -28,24 +28,16 @@ export async function POST(req: Request) {
     const envAdminPin = (process.env.ADMIN_PIN || '').trim();
     const JWT_SECRET = getJwtSecret();
 
-    // Secure SHA-256 bootstrap hash prevents plaintext password exposure in Git
-    // Hash corresponds to authorized administrator passcode
-    const BOOTSTRAP_HASH = 'd53137b3b7dc49b417f431ba27f3010c3ff223ff22c155af196cadfbae8a54cc';
-    const BOOTSTRAP_EMAIL = 'fnxt.admin@gmail.com';
-
-    let isAuthorized = false;
-
-    if (envAdminPin && envAdminEmail) {
-      const matchEmail = cleanEmail === envAdminEmail;
-      const matchPass = cleanPass.length === envAdminPin.length && crypto.timingSafeEqual(Buffer.from(cleanPass), Buffer.from(envAdminPin));
-      isAuthorized = matchEmail && matchPass;
-    } else {
-      // Fallback to SHA-256 bootstrap credentials if host environment variables are unset
-      const submittedHash = crypto.createHash('sha256').update(cleanPass).digest('hex');
-      const matchEmail = cleanEmail === BOOTSTRAP_EMAIL;
-      const matchPass = crypto.timingSafeEqual(Buffer.from(submittedHash), Buffer.from(BOOTSTRAP_HASH));
-      isAuthorized = matchEmail && matchPass;
+    if (!envAdminPin || !envAdminEmail) {
+      return NextResponse.json(
+        { success: false, error: 'Server authentication misconfigured: ADMIN_EMAIL and ADMIN_PIN are required.' },
+        { status: 500 }
+      );
     }
+
+    const matchEmail = cleanEmail === envAdminEmail;
+    const matchPass = cleanPass.length === envAdminPin.length && crypto.timingSafeEqual(Buffer.from(cleanPass), Buffer.from(envAdminPin));
+    const isAuthorized = matchEmail && matchPass;
 
     if (!isAuthorized) {
       return NextResponse.json(

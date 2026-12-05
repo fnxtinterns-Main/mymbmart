@@ -1,7 +1,7 @@
 /**
  * MegaBachatMart — Cloud Infrastructure Live Verification Script
  * Tests:
- * 1. AWS EC2 PostgreSQL (13.205.112.255:5432) via Prisma
+ * 1. PostgreSQL (via DATABASE_URL) via Prisma
  * 2. Upstash Redis (AWS Mumbai ap-south-1) via Native REST
  * 3. End-to-end sync between Database, Redis, and Application Store
  */
@@ -66,9 +66,9 @@ async function runTests() {
   console.log('');
 
   // ------------------------------------------------------------------
-  // 2. AWS EC2 POSTGRESQL TESTS (13.205.112.255:5432)
+  // 2. POSTGRESQL TESTS (via DATABASE_URL)
   // ------------------------------------------------------------------
-  console.log('▶ [2/3] Testing AWS EC2 PostgreSQL (13.205.112.255:5432)...');
+  console.log('▶ [2/3] Testing PostgreSQL (via DATABASE_URL)...');
   const t0Db = Date.now();
 
   try {

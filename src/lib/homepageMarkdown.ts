@@ -32,16 +32,8 @@ export function getHomepageMarkdown(): string {
 
 ---
 
-## 3. Live Featured Products & Offers
-| Product Name | Category | Unit | MRP (₹) | Bachat Price (₹) | Discount | Stock Status |
-|---|---|---|---|---|---|---|
-| Fortune Sunlite Refined Sunflower Oil | Groceries | 1 Litre Pouch | 160 | 138 | 14% OFF | In Stock (20m delivery) |
-| Tata Tea Gold Assam Blended Tea | Daily Essentials | 500 g | 330 | 285 | 14% OFF | In Stock (20m delivery) |
-| Aashirvaad Superior MP Sharbati Atta | Groceries | 5 kg Pack | 295 | 249 | 16% OFF | In Stock (20m delivery) |
-| Britannia Good Day Butter Cookies | Daily Essentials | 600 g | 120 | 96 | 20% OFF | In Stock (20m delivery) |
-| Dettol Original Liquid Handwash | Daily Essentials | 550 ml Bottle | 215 | 189 | 12% OFF | In Stock (20m delivery) |
-| Handcrafted Tribal Spiced Mango Pickle | SHG Specials | 400 g Jar | 180 | 140 | 22% OFF | In Stock (20m delivery) |
-| Vanabandhu Pure Wild Forest Honey | SHG Specials | 500 g Glass Jar | 299 | 240 | 20% OFF | In Stock (20m delivery) |
+## 3. Live Storefront Catalog
+Browse live store inventory and offers via [https://mymbmart.com/shop](https://mymbmart.com/shop) or \`GET /api/products\`.
 
 ---
 

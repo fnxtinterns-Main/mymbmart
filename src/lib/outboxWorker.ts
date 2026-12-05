@@ -56,11 +56,11 @@ export class OutboxWorkerService {
         await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(749281);`);
       } catch {}
 
-      // 1. Select candidates using FOR UPDATE SKIP LOCKED
+      // 1. Select candidates using FOR UPDATE SKIP LOCKED (recover abandoned locks first)
       const candidates = await tx.$queryRawUnsafe<Array<{ id: string }>>(
         `SELECT id FROM "OutboxEvent"
          WHERE ("status" = 'PENDING' OR ("status" = 'PROCESSING' AND "lockedAt" < $1))
-         ORDER BY "createdAt" ASC
+         ORDER BY CASE WHEN "status" = 'PROCESSING' THEN 0 ELSE 1 END ASC, "createdAt" ASC
          LIMIT $2
          FOR UPDATE SKIP LOCKED;`,
         lockExpiryDate,

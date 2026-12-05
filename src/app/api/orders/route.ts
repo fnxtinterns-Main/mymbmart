@@ -1,27 +1,11 @@
 import { NextResponse } from 'next/server';
 import { syncOrdersFromRedis } from '@/lib/ordersStore';
-import { isAdminAuthorized, getAuthenticatedCustomer } from '@/lib/securityUtils';
+import { getAllowedCorsHeaders, isAdminAuthorized, getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
-function getOrderCorsHeaders(req: Request): Record<string, string> {
-  const origin = req.headers.get('origin') || '';
-  const allowed =
-    origin === 'https://admin.mymbmart.com' ||
-    origin === 'https://mymbmart.com' ||
-    origin === 'https://www.mymbmart.com' ||
-    origin.startsWith('http://localhost:');
-  if (!allowed) return {};
-  return {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  };
-}
-
 export async function GET(req: Request) {
-  const corsHeaders = getOrderCorsHeaders(req);
+  const corsHeaders = getAllowedCorsHeaders(req, 'GET, OPTIONS');
   try {
     const isAdmin = isAdminAuthorized(req);
     const authUser = getAuthenticatedCustomer(req);
@@ -54,7 +38,7 @@ export async function GET(req: Request) {
         pincode: dbo.deliveryAddress?.pincode || '834001',
         fulfilmentType: 'HOME_DELIVERY',
         status: dbo.orderStatus,
-        deliveryOtp: dbo.deliveryOtp || '1234',
+        deliveryOtp: dbo.deliveryOtp || null,
         paymentMethod: dbo.paymentMethod,
         paymentStatus: dbo.paymentStatus,
         totalMRP: dbo.totalMRP,

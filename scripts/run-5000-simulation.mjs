@@ -658,7 +658,7 @@ for (let i = 0; i < 150; i++) {
 }
 
 // Sub-suite 5.4: JWT positive and negative attack scenarios (150 tests)
-const JWT_KEY = 'mbm_simulation_jwt_secret_2026';
+const JWT_KEY = process.env.JWT_SECRET || `sim-${Date.now()}`;
 for (let i = 0; i < 150; i++) {
   const caseType = i % 3;
   if (caseType === 0) {

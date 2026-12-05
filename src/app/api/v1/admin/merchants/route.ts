@@ -2,32 +2,16 @@ import '@/lib/envConfig';
 import { NextResponse } from 'next/server';
 import { shopPartnerStore, ApplicationStatus } from '@/lib/shopPartnerStore';
 import { sendPartnerApprovalEmail, sendPartnerRejectionEmail } from '@/lib/emailService';
-import { isAdminAuthorized } from '@/lib/securityUtils';
+import { getAllowedCorsHeaders, isAdminAuthorized } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
-function getCorsHeaders(req: Request): Record<string, string> {
-  const origin = req.headers.get('origin') || '';
-  const allowed =
-    origin === 'https://admin.mymbmart.com' ||
-    origin === 'https://mymbmart.com' ||
-    origin === 'https://www.mymbmart.com' ||
-    origin.startsWith('http://localhost:');
-  if (!allowed) return {};
-  return {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  };
-}
-
 export async function OPTIONS(req: Request) {
-  return new NextResponse(null, { status: 204, headers: getCorsHeaders(req) });
+  return new NextResponse(null, { status: 204, headers: getAllowedCorsHeaders(req) });
 }
 
 export async function GET(req: Request) {
-  const corsHeaders = getCorsHeaders(req);
+  const corsHeaders = getAllowedCorsHeaders(req);
   try {
     if (!isAdminAuthorized(req)) {
       return NextResponse.json(
@@ -51,10 +35,14 @@ export async function GET(req: Request) {
     // 2. Query PostgreSQL SellerProfile table as authoritative source and merge
     try {
       const { prisma } = await import('@/lib/prisma');
-      const dbSellers = await prisma.sellerProfile.findMany({
-        include: { user: true },
-        orderBy: { createdAt: 'desc' },
-      });
+      const [dbSellers, partnerLocations] = await Promise.all([
+        prisma.sellerProfile.findMany({
+          include: { user: true },
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.partnerLocation.findMany().catch(() => []),
+      ]);
+      const locPinByShopId = new Map(partnerLocations.map((l) => [l.shopId, l.pincode]));
 
       if (dbSellers && dbSellers.length > 0) {
         const dbApps = dbSellers.map((s) => ({
@@ -67,7 +55,7 @@ export async function GET(req: Request) {
           address: `${s.city}, ${s.state}`,
           city: s.city,
           state: s.state,
-          pincode: '834001',
+          pincode: locPinByShopId.get(s.id) || '834001',
           businessType: (s.isSHG ? 'SHG_COOPERATIVE' : 'KIRANA_GENERAL') as any,
           yearsInBusiness: 1,
           fssaiNumber: s.fssaiNumber || '',
@@ -176,7 +164,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const corsHeaders = getCorsHeaders(req);
+  const corsHeaders = getAllowedCorsHeaders(req);
   try {
     if (!isAdminAuthorized(req)) {
       return NextResponse.json(

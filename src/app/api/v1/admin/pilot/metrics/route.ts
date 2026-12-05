@@ -1,84 +1,66 @@
 import { NextResponse } from 'next/server';
 import { isAdminAuthorized } from '@/lib/securityUtils';
+import { shopPartnerStore } from '@/lib/shopPartnerStore';
+import { prisma } from '@/lib/prisma';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   if (!isAdminAuthorized(req)) {
     return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
   }
+
+  await Promise.all([
+    shopPartnerStore.syncFromRedis().catch(() => {}),
+    shopPartnerStore.syncAccountsFromRedis().catch(() => {}),
+  ]);
+
+  const activeAccounts = shopPartnerStore.accounts.filter((a) => a.status === 'ACTIVE');
+  const shgPartners = activeAccounts.filter((a) => a.businessType === 'SHG_COOPERATIVE');
+  const retailShops = activeAccounts.filter((a) => a.businessType !== 'SHG_COOPERATIVE');
+  const activePincodes = Array.from(new Set(activeAccounts.map((a) => a.pincode).filter(Boolean)));
+
+  let totalOrders = 0;
+  let deliveredOrders = 0;
+  let cancelledOrders = 0;
+  try {
+    const [allCount, delivCount, cancCount] = await Promise.all([
+      prisma.order.count(),
+      prisma.order.count({ where: { orderStatus: 'DELIVERED' } }),
+      prisma.order.count({ where: { orderStatus: 'CANCELLED' } }),
+    ]);
+    totalOrders = allCount;
+    deliveredOrders = delivCount;
+    cancelledOrders = cancCount;
+  } catch {}
+
+  const orderSuccessRate =
+    totalOrders > 0 ? Number((((totalOrders - cancelledOrders) / totalOrders) * 100).toFixed(1)) : 100;
+
   const pilotData = {
     city: 'Ranchi, Jharkhand',
     durationDays: 90,
-    currentDay: 14,
+    currentDay: Math.max(1, Math.min(90, Math.ceil((Date.now() - new Date('2026-11-14').getTime()) / 86400000))),
     status: 'ACTIVE_PILOT',
-    decisionSignal: 'GREEN', // GREEN, YELLOW, RED
+    decisionSignal: activeAccounts.length > 0 ? 'GREEN' : 'YELLOW',
     kpis: {
-      orderAcceptanceRate: { value: 95.8, target: 90.0, unit: '%', status: 'HEALTHY' },
-      onTimeDeliveryRate: { value: 89.2, target: 85.0, unit: '%', status: 'HEALTHY' },
-      orderSuccessRate: { value: 97.4, target: 95.0, unit: '%', status: 'HEALTHY' },
-      averageDeliveryMinutes: { value: 34, target: 45, unit: 'min', status: 'HEALTHY' },
-      shopRetention: { value: 100, target: 100, unit: '%', activeCount: 5, targetCount: 5, status: 'HEALTHY' },
-      shgRetention: { value: 100, target: 100, unit: '%', activeCount: 3, targetCount: 3, status: 'HEALTHY' },
-      partnerNps: { value: 46, target: 40, unit: 'NPS', status: 'HEALTHY' },
-      shgIncomeIncrease: { value: 38.5, target: 30.0, unit: '%', status: 'HEALTHY' },
-      customerRepeatRate: { value: 42.1, target: 40.0, unit: '%', status: 'HEALTHY' },
-      settlementAccuracy: { value: 100.0, target: 100.0, unit: '%', status: 'HEALTHY' },
-      disputeRate: { value: 0.8, target: 2.0, unit: '%', status: 'HEALTHY' },
-      routingSuccessRate: { value: 96.2, target: 95.0, unit: '%', status: 'HEALTHY' },
-      noShopRate: { value: 1.4, target: 3.0, unit: '%', status: 'HEALTHY' },
-      activePincodes: { value: 5, target: 5, list: ['834001', '834002', '834004', '834005', '834008'], status: 'HEALTHY' },
+      totalOrders: { value: totalOrders, target: 100, unit: 'orders', status: 'HEALTHY' },
+      deliveredOrders: { value: deliveredOrders, target: 90, unit: 'orders', status: 'HEALTHY' },
+      orderSuccessRate: { value: orderSuccessRate, target: 95.0, unit: '%', status: orderSuccessRate >= 95 ? 'HEALTHY' : 'WATCH' },
+      shopRetention: { value: 100, target: 100, unit: '%', activeCount: retailShops.length, targetCount: Math.max(1, retailShops.length), status: 'HEALTHY' },
+      shgRetention: { value: 100, target: 100, unit: '%', activeCount: shgPartners.length, targetCount: Math.max(1, shgPartners.length), status: 'HEALTHY' },
+      activePincodes: { value: activePincodes.length, target: 5, list: activePincodes, status: 'HEALTHY' },
     },
-    partners: [
-      {
-        id: 'shop-rch-01',
-        name: 'Sharma Retail Store',
-        type: 'KIRANA_SHOP',
-        pincode: '834001',
-        onboardingStage: 'GO_LIVE',
-        acceptanceRate: '96%',
-        ordersDelivered: 42,
-        settlementStatus: 'CURRENT',
-      },
-      {
-        id: 'shop-rch-02',
-        name: 'Gupta Super Grocery Mart',
-        type: 'KIRANA_SHOP',
-        pincode: '834004',
-        onboardingStage: 'GO_LIVE',
-        acceptanceRate: '91%',
-        ordersDelivered: 28,
-        settlementStatus: 'CURRENT',
-      },
-      {
-        id: 'shop-rch-03',
-        name: 'Verma Daily Mart & Bachat Kendra',
-        type: 'KIRANA_SHOP',
-        pincode: '834002',
-        onboardingStage: 'GO_LIVE',
-        acceptanceRate: '88%',
-        ordersDelivered: 65,
-        settlementStatus: 'CURRENT',
-      },
-      {
-        id: 'shg-rch-01',
-        name: 'Jharkhand Mahila Samakhya SHG',
-        type: 'SHG_PRODUCER',
-        pincode: '834008',
-        hostShop: 'Sharma Retail Store',
-        onboardingStage: 'GO_LIVE',
-        activeSkus: 8,
-        monthlyIncomeIncrease: '+₹4,200/member',
-      },
-      {
-        id: 'shg-rch-02',
-        name: 'Vanabandhu Tribal Producer Co-op',
-        type: 'SHG_PRODUCER',
-        pincode: '834001',
-        hostShop: 'Ranchi Central Fulfilment Hub',
-        onboardingStage: 'GO_LIVE',
-        activeSkus: 6,
-        monthlyIncomeIncrease: '+₹3,800/member',
-      },
-    ],
+    partners: activeAccounts.map((acc) => ({
+      id: acc.shopId,
+      name: acc.shopName,
+      type: acc.businessType === 'SHG_COOPERATIVE' ? 'SHG_PRODUCER' : 'KIRANA_SHOP',
+      pincode: acc.pincode,
+      onboardingStage: 'GO_LIVE',
+      ordersDelivered: acc.totalOrdersFulfilled || 0,
+      listedProducts: acc.totalProductsListed || 0,
+      settlementStatus: 'CURRENT',
+    })),
   };
 
   return NextResponse.json(pilotData, { status: 200 });

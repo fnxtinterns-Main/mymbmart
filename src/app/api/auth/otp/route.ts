@@ -5,6 +5,8 @@ import { sendOtpEmailDetailed } from '@/lib/emailService';
 import { getDeterministicReferralCode, getDeterministicMemberId } from '@/lib/userSession';
 import { redisSet, redisGet, redisDel, redisCommand, isRedisConfigured } from '@/lib/redis';
 
+import { getJwtSecret } from '@/lib/securityUtils';
+
 export const dynamic = 'force-dynamic';
 
 const globalForAuthOtp = globalThis as typeof globalThis & {
@@ -24,7 +26,7 @@ export async function POST(req: Request) {
         { status: 500 }
       );
     }
-    const effectiveJwtSecret = JWT_SECRET || 'dev-insecure-jwt-key-2026';
+    const effectiveJwtSecret = JWT_SECRET || getJwtSecret();
 
     const body = await req.json();
     const { identifier, action = 'SEND', otp, referralCode, address } = body;

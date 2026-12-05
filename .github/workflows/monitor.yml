@@ -1,0 +1,51 @@
+name: MegaBachatMart Production Monitoring & Security
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  uptime-and-health:
+    name: Uptime, API & Database Health Monitor
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Probe Live Production Health & Core APIs
+        env:
+          SMOKE_BASE_URL: ${{ vars.PROD_URL || 'https://mymbmart.com' }}
+          SMOKE_MAX_LATENCY_MS: 5000
+        run: node scripts/ci-smoke-check.mjs
+
+      - name: Send Failure Alert on Outage
+        if: failure() && secrets.ALERT_WEBHOOK_URL != ''
+        env:
+          WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          curl -fsS -X POST "$WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d '{"text":"ALERT: MegaBachatMart production health or API smoke check failed!"}'
+
+  security-audit:
+    name: Scheduled Dependency Security Scan
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '*/15 * * * *'
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Run npm audit
+        run: npm audit --audit-level=high

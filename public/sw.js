@@ -1,6 +1,7 @@
 // MegaBachatMart PWA Service Worker
-// Bump CACHE_VERSION on deploy (or rely on sw.js byte-change) to prompt users to update.
-const CACHE_VERSION = 'mbm-pwa-v1';
+// Build ID is passed via ?v= so every deploy triggers a byte/URL update and fresh cache.
+const swUrl = new URL(self.location.href);
+const CACHE_VERSION = 'mbm-pwa-' + (swUrl.searchParams.get('v') || 'v2');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

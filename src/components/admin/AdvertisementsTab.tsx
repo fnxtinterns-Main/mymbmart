@@ -659,18 +659,20 @@ export const AdvertisementsTab: React.FC = () => {
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Click Redirect URL (Optional)
-              </label>
-              <input
-                type="url"
-                placeholder="https://mymbmart.com/shop"
-                value={linkUrl}
-                onChange={(e) => setLinkUrl(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
+            {!selectedStore && !storeIdInput.trim() && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Click Redirect URL (Optional)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://mymbmart.com/shop"
+                  value={linkUrl}
+                  onChange={(e) => setLinkUrl(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs font-medium outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            )}
           </div>
         </div>
 

@@ -65,6 +65,7 @@ export default function Error({
             <RefreshCw className="w-4 h-4" />
             <span>Reload & Try Again</span>
           </button>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
           <a
             href="/"
             className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-6 py-3 rounded-2xl text-xs sm:text-sm transition flex items-center justify-center space-x-2"

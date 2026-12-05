@@ -1,4 +1,3 @@
-import { sampleProducts } from '@/lib/data';
 import type { ProductItem } from '@/lib/types';
 import { isRedisConfigured, redisGet, redisSet } from '@/lib/redis';
 
@@ -53,7 +52,6 @@ const E2E_SEED_PRODUCTS: ProductItem[] =
 
 const INITIAL_PRODUCTS = [
   ...E2E_SEED_PRODUCTS,
-  ...sampleProducts,
 ].map((p) => ({
   ...p,
   fulfilmentType: p.category === 'Home & Kitchen' ? 'STANDARD_MARKETPLACE' : 'QUICK_COMMERCE',

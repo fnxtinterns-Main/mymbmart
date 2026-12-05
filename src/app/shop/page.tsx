@@ -8,7 +8,7 @@ import { AuthModal } from '@/components/AuthModal';
 import { OrderTrackingModal } from '@/components/OrderTrackingModal';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Footer } from '@/components/Footer';
-import { initialUser, initialWallet, sampleProducts } from '@/lib/data';
+import { initialUser, initialWallet } from '@/lib/data';
 import { CartItem, ProductItem, UserProfile } from '@/lib/types';
 import { OrderRecord } from '@/lib/ordersStore';
 import { getStoredUserSession } from '@/lib/userSession';
@@ -20,7 +20,7 @@ export default function ShopPage() {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null);
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
-  const [catalogProducts, setCatalogProducts] = useState<ProductItem[]>(sampleProducts);
+  const [catalogProducts, setCatalogProducts] = useState<ProductItem[]>([]);
 
   // Fetch latest products from live catalog (including newly uploaded items & images)
   React.useEffect(() => {

@@ -59,6 +59,8 @@
     "@types/nodemailer": "^6.4.17",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.1",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^15.1.0",
     "prisma": "^6.0.1"
   },
   "overrides": {

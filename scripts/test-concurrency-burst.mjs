@@ -7,7 +7,7 @@ import { outboxWorker } from '../src/lib/outboxWorker.ts';
 async function runConcurrencyBurst() {
   console.log('======================================================');
   console.log('⚡ V5.3.2-F PRODUCTION CONCURRENCY BURST TEST (50+ CHECKS)');
-  console.log('Target: AWS EC2 PostgreSQL (13.205.112.255:5432 / mymbmart)');
+  console.log('Target: PostgreSQL (via DATABASE_URL)');
   console.log('======================================================\n');
 
   // 1. Setup Test Stores and Products

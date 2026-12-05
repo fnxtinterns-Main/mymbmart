@@ -1,7 +1,6 @@
 // src/lib/searchIndex.ts
 // In-Memory Inverted Search Index & High-Speed Multi-Facet Catalog Filter
 
-import { sampleProducts } from './data';
 import type { ProductItem } from './types';
 
 export interface FilterCriteria {
@@ -20,7 +19,7 @@ class ProductSearchIndex {
   private categoryMap: Map<string, Set<string>> = new Map();
   private isIndexed: boolean = false;
 
-  public initialize(products: ProductItem[] = sampleProducts): void {
+  public initialize(products: ProductItem[] = []): void {
     this.invertedIndex.clear();
     this.productMap.clear();
     this.categoryMap.clear();

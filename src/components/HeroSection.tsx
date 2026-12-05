@@ -27,7 +27,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 }) => {
   return (
     <section className="relative overflow-hidden w-[100vw] max-w-[100vw] bg-gradient-to-b from-brand-mint/40 via-white to-slate-50 pt-[1rem] pb-[2.5rem] sm:pt-[1.5rem] sm:pb-[3.5rem] border-b-[1px] border-emerald-100">
-      <div className="w-[94%] sm:w-[92%] md:w-[90%] max-w-[80rem] mx-auto space-y-[1.5rem] sm:space-y-[2rem]">
+      <div className="w-[94%] sm:w-[92%] md:w-[90%] max-w-[80rem] min-[1920px]:max-w-[100rem] min-[2560px]:max-w-[120rem] mx-auto space-y-[1.5rem] sm:space-y-[2rem]">
         
         {/* 1. Top Hero Graphic Banner (4K UHD 3840x1271 for Smart TVs & 4K Displays) */}
         <div className="relative rounded-[1.5rem] sm:rounded-[2rem] overflow-hidden shadow-xl shadow-emerald-950/5 border-[1px] border-emerald-200/90 bg-white group cursor-pointer w-[100%]">
@@ -37,8 +37,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               alt="MegaBachatMart - Bachat Bhi. Kamai Bhi! Shop Smart. Save More."
               fill
               priority
+              unoptimized
               quality={100}
-              sizes="(max-width: 768px) 100vw, (max-width: 1920px) 1920px, 3840px"
+              sizes="100vw"
               className="object-cover object-center group-hover:scale-[1.01] transition-transform duration-500"
             />
             {/* Clickable Overlay Link directly into the Shop */}

@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 
     try {
       const { prisma } = await import('@/lib/prisma');
-      const [stores, sellers, orders] = await Promise.all([
+      const [stores, sellers, orders, partnerLocations] = await Promise.all([
         prisma.store.findMany({
           include: {
             subOrders: true,
@@ -33,7 +33,9 @@ export async function GET(req: Request) {
             subOrders: true,
           },
         }),
+        prisma.partnerLocation.findMany().catch(() => []),
       ]);
+      const locPinByShopId = new Map(partnerLocations.map((l) => [l.shopId, l.pincode]));
 
       // If stores exist in DB, map them with real order metrics
       if (stores.length > 0 || sellers.length > 0) {
@@ -55,7 +57,7 @@ export async function GET(req: Request) {
             shopName: s.name,
             ownerName: 'Store Manager',
             phone: '',
-            pincode: '834001',
+            pincode: locPinByShopId.get(s.storeCode) || locPinByShopId.get(s.id) || '834001',
             businessType: 'DARK_STORE',
             totalOrders,
             gmv: storeGmv,
@@ -72,7 +74,7 @@ export async function GET(req: Request) {
             shopName: sp.businessName,
             ownerName: sp.user?.name || 'Seller',
             phone: sp.user?.phone || '',
-            pincode: '834001',
+            pincode: locPinByShopId.get(sp.id) || '834001',
             businessType: sp.isSHG ? 'SHG_COOPERATIVE' : 'MARKETPLACE_SELLER',
             totalOrders: 0,
             gmv: 0,

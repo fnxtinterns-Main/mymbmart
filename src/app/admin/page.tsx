@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import MonitoringTab from '@/components/admin/MonitoringTab';
 import { 
   ShoppingBag, 
   TrendingUp, 
@@ -38,7 +39,6 @@ import {
   UserCheck,
   Megaphone
 } from 'lucide-react';
-import { sampleProducts } from '@/lib/data';
 import { RoutingAdminTab } from '@/components/RoutingAdminTab';
 import { PilotPlaybookTab } from '@/components/PilotPlaybookTab';
 import { MerchantOnboardingTab } from '@/components/admin/MerchantOnboardingTab';
@@ -94,6 +94,7 @@ const VALID_ADMIN_TABS = [
   'producers',
   'roles',
   'checklist',
+  'monitoring',
 ] as const;
 
 type AdminTab = (typeof VALID_ADMIN_TABS)[number];
@@ -171,6 +172,7 @@ export default function AdminDashboardPage() {
   // Inventory & SKU Module States
   const [inventorySubTab, setInventorySubTab] = useState<'STOCK_LEVELS' | 'PRODUCTS_SKUS' | 'BATCHES_FEFO' | 'PURCHASING_GRN' | 'LEDGER' | 'RESERVATIONS' | 'SUPPLIERS'>('STOCK_LEVELS');
   const [inventoryData, setInventoryData] = useState<any>(null);
+  const [liveCatalogProducts, setLiveCatalogProducts] = useState<any[]>([]);
   const [inventorySearch, setInventorySearch] = useState('');
 
   // Inventory Modals
@@ -214,6 +216,14 @@ export default function AdminDashboardPage() {
       .then((data) => {
         if (data.success) {
           setInventoryData(data);
+        }
+      })
+      .catch(() => {});
+    fetch('/api/products', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.products)) {
+          setLiveCatalogProducts(data.products);
         }
       })
       .catch(() => {});
@@ -629,8 +639,17 @@ export default function AdminDashboardPage() {
       )
     : realOrders;
 
-  // Real categories from catalog
-  const catalogCategories = Array.from(new Set(sampleProducts.map(p => p.category)));
+  // Real categories from live catalog
+  const overviewProducts = liveCatalogProducts.length > 0 ? liveCatalogProducts : (inventoryData?.data?.skus || []).map((s: any) => ({
+    id: s.skuCode || s.id,
+    name: s.productName,
+    category: s.category || 'Groceries',
+    mrp: s.mrp || 0,
+    bachatPrice: s.sellingPrice || 0,
+  }));
+  const catalogCategories: string[] = Array.from(
+    new Set(overviewProducts.map((p: any) => String(p.category || 'Uncategorized')))
+  );
 
   // Navigation Items
   const navItems = [
@@ -645,7 +664,8 @@ export default function AdminDashboardPage() {
     { id: 'pilot', label: 'Pilot Operations (Ranchi)', icon: Rocket, tag: 'Days 1-90' },
     { id: 'producers', label: 'SHG Producers', icon: Store, badge: producersList.length },
     { id: 'roles', label: 'Staff Roles & 2FA', icon: ShieldCheck },
-    { id: 'checklist', label: 'Blueprint Checklist', icon: CheckCircle2, tag: 'Phases 1-18' }
+    { id: 'checklist', label: 'Blueprint Checklist', icon: CheckCircle2, tag: 'Phases 1-18' },
+    { id: 'monitoring', label: 'CI/CD Monitoring', icon: ShieldCheck, tag: 'Live' }
   ];
 
   return (
@@ -1104,8 +1124,8 @@ export default function AdminDashboardPage() {
 
                   <div className="space-y-3">
                     {catalogCategories.map((cat) => {
-                      const count = sampleProducts.filter(p => p.category === cat).length;
-                      const pct = Math.round((count / sampleProducts.length) * 100);
+                      const count = overviewProducts.filter((p: any) => String(p.category || 'Uncategorized') === cat).length;
+                      const pct = overviewProducts.length > 0 ? Math.round((count / overviewProducts.length) * 100) : 0;
                       return (
                         <div key={cat} className="space-y-1">
                           <div className="flex justify-between text-xs font-bold">
@@ -1122,7 +1142,7 @@ export default function AdminDashboardPage() {
 
                   <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-700 font-medium flex items-center justify-between">
                     <span>Total Active SKUs</span>
-                    <span className="font-bold text-[#064E3B]">{sampleProducts.length} Items Listed</span>
+                    <span className="font-bold text-[#064E3B]">{overviewProducts.length} Items Listed</span>
                   </div>
                 </div>
 
@@ -1204,12 +1224,12 @@ export default function AdminDashboardPage() {
                       <p className="text-xs text-slate-500">Live products in catalog</p>
                     </div>
                     <span className="text-[10px] font-bold text-[#064E3B] bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                      {sampleProducts.length} Listed
+                      {overviewProducts.length} Listed
                     </span>
                   </div>
 
                   <div className="space-y-3">
-                    {sampleProducts.slice(0, 5).map((p, idx) => (
+                    {overviewProducts.slice(0, 5).map((p: any, idx: number) => (
                       <div key={p.id} className="flex items-center justify-between text-xs p-2 rounded-xl hover:bg-slate-50 transition border border-transparent hover:border-slate-200">
                         <div className="flex items-center space-x-2.5">
                           <span className="w-5 h-5 rounded-full bg-emerald-100 text-[#064E3B] font-bold flex items-center justify-center text-[11px]">
@@ -2693,6 +2713,11 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           )}
+
+          {/* ============================================================== */}
+          {/* TAB 9: CI/CD MONITORING                                        */}
+          {/* ============================================================== */}
+          {activeTab === 'monitoring' && <MonitoringTab />}
 
         </main>
 

@@ -7,7 +7,7 @@ import { CartDrawer } from '@/components/CartDrawer';
 import { AuthModal } from '@/components/AuthModal';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Footer } from '@/components/Footer';
-import { initialUser, initialWallet, sampleProducts } from '@/lib/data';
+import { initialUser, initialWallet } from '@/lib/data';
 import { CartItem, UserProfile } from '@/lib/types';
 import { getStoredUserSession } from '@/lib/userSession';
 
@@ -15,17 +15,18 @@ export default function ProducerPage() {
   const [user, setUser] = useState<UserProfile>(initialUser);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
   React.useEffect(() => {
     const session = getStoredUserSession();
     if (session.isLoggedIn && session.user) {
       setUser(session.user);
     }
+    try {
+      const saved = localStorage.getItem('mymbmart_cart');
+      if (saved) setCartItems(JSON.parse(saved));
+    } catch {}
   }, []);
-  const [cartItems] = useState<CartItem[]>([
-    { product: sampleProducts[0], quantity: 1 },
-    { product: sampleProducts[1], quantity: 1 },
-  ]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-between">

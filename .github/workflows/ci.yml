@@ -2,27 +2,140 @@ name: MegaBachatMart CI/CD Pipeline
 
 on:
   push:
-    branches: [main]
+    branches: [main, staging, 'feature/**']
   pull_request:
-    branches: [main]
+    branches: [main, staging]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
-  validate-and-build:
-    name: Lint, Validate & Build
+  static-and-security:
+    name: 1. Static Analysis & Security Gate
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Dependency Vulnerability Audit (High/Critical)
+        run: npm audit --audit-level=high
+
+      - name: Validate Prisma Schema
+        run: npx prisma validate
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Generate Next.js Route Types
+        run: npx next typegen
+
+      - name: TypeScript Compilation & Static Check
+        run: npx tsc --noEmit
+
+      - name: ESLint Check
+        run: npm run lint
+
+  build-and-package:
+    name: 2. Build & Container Registry
+    needs: static-and-security
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: sha-${{ github.sha }}
     env:
-      DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/megabachatmart?schema=public
-      JWT_SECRET: ci_test_jwt_secret_key_2026
-      NEXT_PUBLIC_ADMIN_PIN: MBM@Admin2026
-      ADMIN_PIN: MBM@Admin2026
+      DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      ADMIN_EMAIL: ${{ secrets.CI_ADMIN_EMAIL }}
+      ADMIN_PIN: ${{ secrets.CI_ADMIN_PIN }}
+      GIT_SHA: ${{ github.sha }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci --ignore-scripts && npx prisma generate
+
+      - name: Build Next.js Production Bundle
+        run: npm run build
+
+      - name: Upload Tested Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build-${{ github.sha }}
+          path: |
+            .next
+            prisma
+            public
+            package.json
+            package-lock.json
+            next.config.mjs
+            ecosystem.config.cjs
+            scripts
+          retention-days: 14
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Docker Image (Commit-Tagged)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
+          tags: |
+            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+            ghcr.io/${{ github.repository }}:${{ github.ref_name == 'main' && 'latest' || github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Container Image Vulnerability Scan (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          format: table
+          exit-code: 1
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+  automated-tests:
+    name: 3. Automated Testing (Unit, Integration, Security, Burst, E2E)
+    needs: build-and-package
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:15-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgrespassword
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
           POSTGRES_DB: megabachatmart
         ports:
           - 5432:5432
@@ -31,7 +144,6 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-
       redis:
         image: redis:7-alpine
         ports:
@@ -41,30 +153,157 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-
+    env:
+      NODE_ENV: test
+      DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+      E2E_BASE_URL: http://127.0.0.1:3001
+      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
+      RAZORPAY_WEBHOOK_SECRET: ${{ secrets.CI_RAZORPAY_WEBHOOK_SECRET }}
+      PAYMENT_WEBHOOK_SECRET: ${{ secrets.CI_PAYMENT_WEBHOOK_SECRET }}
+      ADMIN_EMAIL: ${{ secrets.CI_ADMIN_EMAIL }}
+      ADMIN_PIN: ${{ secrets.CI_ADMIN_PIN }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20.x
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install Dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts && npx prisma generate
 
-      - name: Validate Prisma Schema
-        run: npx prisma validate
+      - name: Download Tested Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: next-build-${{ github.sha }}
 
-      - name: Generate Prisma Client
-        run: npx prisma generate
+      - name: Push Prisma Schema to CI Database
+        run: npx prisma db push --accept-data-loss
 
-      - name: Build Next.js Application
-        run: npm run build
+      - name: Unit Tests (Ad Expiry & Store Isolation)
+        run: node --experimental-strip-types --loader ./scripts/loader.mjs scripts/test-ads-and-store-isolation.mjs
+
+      - name: Outbox Worker Tests
+        run: npm run test:outbox
+
+      - name: Real Integration & Financial Invariant Suite
+        run: npm run test:real
+
+      - name: Concurrency & Burst Performance Test
+        run: npm run test:burst
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Playwright E2E Regression Suite
+        run: npx playwright test
         env:
-          NODE_ENV: production
-          DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/megabachatmart?schema=public
-          JWT_SECRET: ci_test_jwt_secret_key_2026
-          NEXT_PUBLIC_ADMIN_PIN: MBM@Admin2026
+          E2E_TEST_MODE: 'true'
+
+      - name: Upload Playwright Report & Test Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.sha }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  deploy-staging:
+    name: 4. Deploy & Validate Staging
+    needs: [build-and-package, automated-tests]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL || 'https://staging.mymbmart.com' }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Deploy Tested Image to Staging Server
+        if: ${{ secrets.STAGING_SSH_HOST != '' }}
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+          SSH_USER: ${{ secrets.STAGING_SSH_USER }}
+          IMAGE_TAG: ${{ needs.build-and-package.outputs.image_tag }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "${SSH_USER}@${SSH_HOST}" "
+            cd /opt/mymbmart &&
+            export IMAGE_TAG=${IMAGE_TAG} &&
+            docker compose pull web worker &&
+            docker compose run --rm web npx prisma migrate deploy &&
+            docker compose up -d --remove-orphans web worker
+          "
+
+      - name: Validate Staging Health & Smoke APIs
+        if: ${{ vars.STAGING_URL != '' }}
+        env:
+          SMOKE_BASE_URL: ${{ vars.STAGING_URL }}
+        run: node scripts/ci-smoke-check.mjs
+
+  deploy-production:
+    name: 5. Production Approval, Deploy & Rollback Guard
+    needs: [build-and-package, deploy-staging]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://mymbmart.com
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Deploy Exact Tested Image to Production (Zero-Downtime + Rollback)
+        if: ${{ secrets.PROD_SSH_HOST != '' }}
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+          SSH_USER: ${{ secrets.PROD_SSH_USER }}
+          IMAGE_TAG: ${{ needs.build-and-package.outputs.image_tag }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "${SSH_USER}@${SSH_HOST}" "
+            set -e
+            cd /opt/mymbmart
+            PREV_TAG=\$(cat .current_image_tag 2>/dev/null || echo 'latest')
+            mkdir -p backups
+            (docker compose exec -T postgres pg_dump -U postgres megabachatmart | gzip > backups/pre-migrate-${IMAGE_TAG}.sql.gz) || true
+            export IMAGE_TAG=${IMAGE_TAG}
+            docker compose pull web worker
+            docker compose run --rm web npx prisma migrate deploy
+            docker compose up -d --remove-orphans web worker
+            if ! curl -fsS http://127.0.0.1:3000/api/health; then
+              echo 'Health check failed — rolling back to '\$PREV_TAG
+              export IMAGE_TAG=\$PREV_TAG
+              docker compose up -d --remove-orphans web worker
+              exit 1
+            fi
+            echo '${IMAGE_TAG}' > .current_image_tag
+          "
+
+      - name: Post-Deploy Production Smoke Verification
+        if: ${{ vars.PROD_HEALTH_CHECK_ENABLED == 'true' }}
+        env:
+          SMOKE_BASE_URL: https://mymbmart.com
+        run: node scripts/ci-smoke-check.mjs
+
+      - name: Notify Deployment Status
+        if: always() && secrets.ALERT_WEBHOOK_URL != ''
+        env:
+          WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          STATUS: ${{ job.status }}
+        run: |
+          curl -fsS -X POST "$WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "{\"text\":\"MegaBachatMart production deploy (${GITHUB_SHA::7}) finished with status: ${STATUS}\"}"
