@@ -1,16 +1,26 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { shopId, shopName, userId, userName, reason } = body;
-
-    if (!shopId || !userId) {
+    const authUser = getAuthenticatedCustomer(req);
+    const verifiedUserId = authUser?.userId || authUser?.email || authUser?.phone || '';
+    if (!authUser || !verifiedUserId) {
       return NextResponse.json(
-        { success: false, message: 'shopId and userId are required.' },
+        { success: false, message: 'Please sign in to block a store.' },
+        { status: 401 }
+      );
+    }
+
+    const body = await req.json();
+    const { shopId, shopName, userName, reason } = body;
+
+    if (!shopId) {
+      return NextResponse.json(
+        { success: false, message: 'shopId is required.' },
         { status: 400 }
       );
     }
@@ -27,7 +37,7 @@ export async function POST(req: Request) {
       where: {
         shopId_userId: {
           shopId: String(shopId),
-          userId: String(userId),
+          userId: verifiedUserId,
         },
       },
       update: {
@@ -38,7 +48,7 @@ export async function POST(req: Request) {
       create: {
         shopId: String(shopId),
         shopName: String(shopName || 'Partner Store'),
-        userId: String(userId),
+        userId: verifiedUserId,
         userName: userName ? String(userName) : null,
         reason: cleanReason,
       },
@@ -58,12 +68,21 @@ export async function POST(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    const body = await req.json();
-    const { shopId, userId } = body;
-
-    if (!shopId || !userId) {
+    const authUser = getAuthenticatedCustomer(req);
+    const verifiedUserId = authUser?.userId || authUser?.email || authUser?.phone || '';
+    if (!authUser || !verifiedUserId) {
       return NextResponse.json(
-        { success: false, message: 'shopId and userId are required.' },
+        { success: false, message: 'Please sign in to unblock a store.' },
+        { status: 401 }
+      );
+    }
+
+    const body = await req.json();
+    const { shopId } = body;
+
+    if (!shopId) {
+      return NextResponse.json(
+        { success: false, message: 'shopId is required.' },
         { status: 400 }
       );
     }
@@ -71,7 +90,7 @@ export async function DELETE(req: Request) {
     await prisma.blockedStore.deleteMany({
       where: {
         shopId: String(shopId),
-        userId: String(userId),
+        userId: verifiedUserId,
       },
     });
 

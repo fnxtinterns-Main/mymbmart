@@ -82,3 +82,19 @@ test('DELETE /api/products rejects unauthenticated requests with 401', async () 
   });
   assert.equal(res.status, 401);
 });
+
+test('POST /api/stores/block and /api/stores/reviews reject unauthenticated requests with 401', async () => {
+  const blockRes = await fetch(`${BASE_URL}/api/stores/block`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shopId: 'shop-1', userId: 'victim', reason: 'test' }),
+  });
+  assert.equal(blockRes.status, 401);
+
+  const reviewRes = await fetch(`${BASE_URL}/api/stores/reviews`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shopId: 'shop-1', userId: 'victim', rating: 5, comment: 'test' }),
+  });
+  assert.equal(reviewRes.status, 401);
+});

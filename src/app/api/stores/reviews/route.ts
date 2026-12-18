@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -48,6 +49,15 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const authUser = getAuthenticatedCustomer(req);
+    const userId = authUser?.userId || authUser?.email || authUser?.phone || '';
+    if (!authUser || !userId) {
+      return NextResponse.json(
+        { success: false, message: 'Please sign in to submit a store review.' },
+        { status: 401 }
+      );
+    }
+
     const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon-client';
     const rateLimitKey = `rate-limit:store-review:${ip}`;
     try {
@@ -63,11 +73,11 @@ export async function POST(req: Request) {
     } catch {}
 
     const body = await req.json();
-    const { shopId, shopName, userId, userName, rating, comment } = body;
+    const { shopId, shopName, userName, rating, comment } = body;
 
-    if (!shopId || !userId || !rating) {
+    if (!shopId || !rating) {
       return NextResponse.json(
-        { success: false, message: 'shopId, userId, and rating (1-5) are required.' },
+        { success: false, message: 'shopId and rating (1-5) are required.' },
         { status: 400 }
       );
     }

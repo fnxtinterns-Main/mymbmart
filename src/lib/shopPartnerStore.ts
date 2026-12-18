@@ -473,7 +473,7 @@ class ShopPartnerStore {
 
     const pin = app.pincode || '834001';
     const storeCount = this.accounts.length + 1;
-    const generatedShopId = params.customShopId || `MBM-SHP-${pin}-${String(storeCount).padStart(2, '0')}`;
+    const generatedShopId = params.customShopId || app.generatedShopId || `MBM-SHP-${pin}-${String(storeCount).padStart(2, '0')}`;
     
     // Generate secure human-readable password
     const prefix = app.shopName.replace(/[^a-zA-Z]/g, '').slice(0, 4) || 'Shop';
