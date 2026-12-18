@@ -83,10 +83,10 @@ async function runConcurrencyBurst() {
     address = await prisma.address.create({
       data: {
         userId: user.id,
-        recipientName: user.name,
-        recipientPhone: user.phone,
         fullAddress: 'Flat 101, Test Tower, Ranchi',
         pincode: '834001',
+        latitude: 23.3441,
+        longitude: 85.3096,
       },
     });
   }
