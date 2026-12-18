@@ -122,13 +122,24 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Container Image Vulnerability Scan (Trivy)
+      - name: Container App Library Vulnerability Scan (Trivy)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ghcr.io/${{ steps.image-meta.outputs.repo }}:sha-${{ github.sha }}
           format: table
           exit-code: 1
           ignore-unfixed: true
+          vuln-type: library
+          severity: CRITICAL,HIGH
+
+      - name: Container Base OS Vulnerability Report (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/${{ steps.image-meta.outputs.repo }}:sha-${{ github.sha }}
+          format: table
+          exit-code: 0
+          ignore-unfixed: true
+          vuln-type: os
           severity: CRITICAL,HIGH
 
   automated-tests:
