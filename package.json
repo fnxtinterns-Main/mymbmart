@@ -42,8 +42,8 @@
     "clsx": "^2.1.1",
     "jsonwebtoken": "^9.0.2",
     "lucide-react": "^0.468.0",
-    "next": "^15.1.0",
-    "nodemailer": "^10.6.3",
+    "next": "^15.5.31",
+    "nodemailer": "^10.6.7",
     "postcss": "^8.5.33",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -60,7 +60,7 @@
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.1",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^15.1.0",
+    "eslint-config-next": "^15.5.31",
     "prisma": "^6.0.1"
   },
   "overrides": {
@@ -68,6 +68,7 @@
     "deepmerge-ts": "^8.0.0",
     "tar": "^8.0.2",
     "effect": "^3.22.6",
-    "cross-spawn": "^7.1.0"
+    "cross-spawn": "^7.1.0",
+    "js-yaml": "^4.3.3"
   }
 }
