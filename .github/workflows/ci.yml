@@ -154,7 +154,7 @@ jobs:
         image: postgres:15-alpine
         env:
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD || 'ci_postgres_password' }}
           POSTGRES_DB: megabachatmart
         ports:
           - 5432:5432
@@ -174,13 +174,13 @@ jobs:
           --health-retries 5
     env:
       NODE_ENV: test
-      DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+      DATABASE_URL: ${{ secrets.CI_DATABASE_URL || 'postgresql://postgres:ci_postgres_password@127.0.0.1:5432/megabachatmart' }}
       E2E_BASE_URL: http://127.0.0.1:3001
-      JWT_SECRET: ${{ secrets.CI_JWT_SECRET }}
-      RAZORPAY_WEBHOOK_SECRET: ${{ secrets.CI_RAZORPAY_WEBHOOK_SECRET }}
-      PAYMENT_WEBHOOK_SECRET: ${{ secrets.CI_PAYMENT_WEBHOOK_SECRET }}
-      ADMIN_EMAIL: ${{ secrets.CI_ADMIN_EMAIL }}
-      ADMIN_PIN: ${{ secrets.CI_ADMIN_PIN }}
+      JWT_SECRET: ${{ secrets.CI_JWT_SECRET || 'ci-ephemeral-test-jwt-secret-32chars' }}
+      RAZORPAY_WEBHOOK_SECRET: ${{ secrets.CI_RAZORPAY_WEBHOOK_SECRET || 'ci-ephemeral-razorpay-webhook-secret' }}
+      PAYMENT_WEBHOOK_SECRET: ${{ secrets.CI_PAYMENT_WEBHOOK_SECRET || 'ci-ephemeral-payment-webhook-secret' }}
+      ADMIN_EMAIL: ${{ secrets.CI_ADMIN_EMAIL || 'ci-admin@mymbmart.local' }}
+      ADMIN_PIN: ${{ secrets.CI_ADMIN_PIN || '000000' }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
