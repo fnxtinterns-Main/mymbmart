@@ -29,7 +29,8 @@ import {
   Upload, 
   Plus,
   Sun,
-  Moon
+  Moon,
+  Trash2
 } from 'lucide-react';
 import { Footer } from '@/components/Footer';
 import { productImageLibrary } from '@/lib/productImageLibrary';
@@ -1077,6 +1078,7 @@ export default function PartnersHomePage() {
                           <th className="p-2.5 text-right">Bachat Price</th>
                           <th className="p-2.5 text-center">In-Stock</th>
                           <th className="p-2.5">Expiry Date</th>
+                          <th className="p-2.5 text-center">Remove</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1160,6 +1162,17 @@ export default function PartnersHomePage() {
                               </span>
                             </td>
                             <td className="p-2.5 font-mono text-slate-600">{row.expiryDate || 'Not Available'}</td>
+                            <td className="p-2.5 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setCsvRows((prev) => prev.filter((_, i) => i !== idx))}
+                                className="inline-flex items-center space-x-1 text-[10px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-1 rounded-lg border border-rose-200 transition cursor-pointer"
+                                title={`Remove ${row.productName}`}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Remove</span>
+                              </button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
