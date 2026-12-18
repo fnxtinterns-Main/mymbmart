@@ -1,6 +1,6 @@
 # MegaBachatMart — Production Multi-Stage Dockerfile (Web + Outbox Worker)
 FROM node:22-alpine AS base
-RUN apk add --no-cache libc6-compat openssl
+RUN apk upgrade --no-cache && apk add --no-cache libc6-compat openssl
 WORKDIR /app
 
 # 1. Install dependencies and generate Prisma client
