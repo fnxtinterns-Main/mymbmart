@@ -106,6 +106,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Normalize Lowercase Image Repository
+        id: image-meta
+        run: echo "repo=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
       - name: Build & Push Docker Image (Commit-Tagged)
         uses: docker/build-push-action@v6
         with:
@@ -113,15 +117,15 @@ jobs:
           push: ${{ github.event_name != 'pull_request' }}
           load: ${{ github.event_name == 'pull_request' }}
           tags: |
-            ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
-            ghcr.io/${{ github.repository }}:${{ github.ref_name == 'main' && 'latest' || github.ref_name }}
+            ghcr.io/${{ steps.image-meta.outputs.repo }}:sha-${{ github.sha }}
+            ghcr.io/${{ steps.image-meta.outputs.repo }}:${{ github.ref_name == 'main' && 'latest' || github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Container Image Vulnerability Scan (Trivy)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+          image-ref: ghcr.io/${{ steps.image-meta.outputs.repo }}:sha-${{ github.sha }}
           format: table
           exit-code: 1
           ignore-unfixed: true
