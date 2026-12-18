@@ -226,13 +226,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Deploy Tested Image to Staging Server
-        if: ${{ secrets.STAGING_SSH_HOST != '' }}
         env:
           SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
           SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
           SSH_USER: ${{ secrets.STAGING_SSH_USER }}
           IMAGE_TAG: ${{ needs.build-and-package.outputs.image_tag }}
         run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_KEY" ]; then
+            echo "Skipping staging deploy: STAGING_SSH_HOST/KEY secret not configured."
+            exit 0
+          fi
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
@@ -263,13 +266,16 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Deploy Exact Tested Image to Production (Zero-Downtime + Rollback)
-        if: ${{ secrets.PROD_SSH_HOST != '' }}
         env:
           SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
           SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
           SSH_USER: ${{ secrets.PROD_SSH_USER }}
           IMAGE_TAG: ${{ needs.build-and-package.outputs.image_tag }}
         run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_KEY" ]; then
+            echo "Skipping production deploy: PROD_SSH_HOST/KEY secret not configured."
+            exit 0
+          fi
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
@@ -299,11 +305,15 @@ jobs:
         run: node scripts/ci-smoke-check.mjs
 
       - name: Notify Deployment Status
-        if: always() && secrets.ALERT_WEBHOOK_URL != ''
+        if: always()
         env:
           WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           STATUS: ${{ job.status }}
         run: |
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "Skipping webhook notification: ALERT_WEBHOOK_URL secret not configured."
+            exit 0
+          fi
           curl -fsS -X POST "$WEBHOOK_URL" \
             -H "Content-Type: application/json" \
             -d "{\"text\":\"MegaBachatMart production deploy (${GITHUB_SHA::7}) finished with status: ${STATUS}\"}"
