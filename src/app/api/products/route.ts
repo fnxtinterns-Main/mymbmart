@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
-import { getCatalogProducts, syncCatalogFromRedis } from '@/lib/catalog';
+import jwt from 'jsonwebtoken';
+import { getCatalogProducts, removeCatalogProduct, syncCatalogFromRedis } from '@/lib/catalog';
 import { searchIndex } from '@/lib/searchIndex';
 import { getCdnImageUrl } from '@/lib/cdnImage';
+import { getJwtSecret, isAdminAuthorized } from '@/lib/securityUtils';
+import { shopPartnerStore } from '@/lib/shopPartnerStore';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,6 +103,97 @@ export async function GET(req: Request) {
   } catch (error: any) {
     return NextResponse.json(
       { success: false, message: error.message || 'Failed to fetch catalog' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const cookieHeader = req.headers.get('cookie') || '';
+    const authHeader = req.headers.get('authorization') || '';
+    const isAdmin = isAdminAuthorized(req);
+    let isAuthorized = isAdmin;
+    let partnerShopId: string | null = null;
+    let partnerEmail: string | null = null;
+
+    if (!isAuthorized) {
+      const partnerMatch = cookieHeader.match(/mbm_partner_session=([^;]+)/);
+      const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+      const tokenToVerify = partnerMatch?.[1] || bearerToken;
+      if (tokenToVerify) {
+        try {
+          const decoded: any = jwt.verify(tokenToVerify, getJwtSecret(), { algorithms: ['HS256'] });
+          if (decoded?.shopId || decoded?.role === 'SHOP_PARTNER') {
+            isAuthorized = true;
+            partnerShopId = decoded.shopId || null;
+            partnerEmail = decoded.email || null;
+          }
+        } catch {}
+      }
+    }
+
+    if (!isAuthorized) {
+      return NextResponse.json(
+        { success: false, message: 'Unauthorized. Valid Shop Partner or Admin session required.' },
+        { status: 401 }
+      );
+    }
+
+    const { searchParams } = new URL(req.url);
+    let productId = searchParams.get('id') || '';
+    if (!productId) {
+      try {
+        const body = await req.json();
+        productId = String(body?.productId || body?.id || '').trim();
+      } catch {}
+    }
+
+    if (!productId) {
+      return NextResponse.json(
+        { success: false, message: 'Product id is required.' },
+        { status: 400 }
+      );
+    }
+
+    await syncCatalogFromRedis(true);
+    const catalog = getCatalogProducts();
+    const target = catalog.find(
+      (p) => p.id === productId || (p.sku && p.sku === productId)
+    );
+
+    if (!target) {
+      return NextResponse.json(
+        { success: false, message: 'Product not found.' },
+        { status: 404 }
+      );
+    }
+
+    if (!isAdmin && partnerShopId) {
+      const allowedShopIds = new Set<string>([partnerShopId.toLowerCase()]);
+      if (partnerEmail) {
+        await shopPartnerStore.syncAccountsFromRedis().catch(() => {});
+        for (const acc of shopPartnerStore.accounts) {
+          if (acc.email?.toLowerCase() === partnerEmail.toLowerCase()) {
+            allowedShopIds.add(acc.shopId.toLowerCase());
+          }
+        }
+      }
+      const producer = String(target.producerName || '').toLowerCase();
+      const ownsProduct = Array.from(allowedShopIds).some((sid) => producer.includes(`[${sid}]`));
+      if (!ownsProduct) {
+        return NextResponse.json(
+          { success: false, message: 'Forbidden: You can only remove products uploaded by your own store.' },
+          { status: 403 }
+        );
+      }
+    }
+
+    await removeCatalogProduct(target.id);
+    return NextResponse.json({ success: true, removedId: target.id });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, message: error?.message || 'Failed to remove product.' },
       { status: 500 }
     );
   }

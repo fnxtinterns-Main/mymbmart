@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Megaphone, Trash2, Upload, Calendar, CheckCircle2, AlertCircle, RefreshCw, Store, Search, X } from 'lucide-react';
-import type { AdDurationUnit, AdvertisementItem } from '@/lib/adStore';
+import type { AdDurationUnit, AdPlacement, AdvertisementItem } from '@/lib/adStore';
 
 interface StoreOption {
   shopId: string;
@@ -49,6 +49,7 @@ export const AdvertisementsTab: React.FC = () => {
   const [selectedStore, setSelectedStore] = useState<StoreOption | null>(null);
   const [durationValue, setDurationValue] = useState('1');
   const [durationUnit, setDurationUnit] = useState<AdDurationUnit>('days');
+  const [placement, setPlacement] = useState<AdPlacement>('HERO_BANNER');
   const [imagePreview, setImagePreview] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -227,6 +228,7 @@ export const AdvertisementsTab: React.FC = () => {
           imageData: imagePreview,
           durationValue: Math.max(1, Number(durationValue) || 1),
           durationUnit,
+          placement,
         }),
       });
       const data = await res.json();
@@ -515,8 +517,34 @@ export const AdvertisementsTab: React.FC = () => {
       >
         <h3 className="text-base font-black text-slate-900 flex items-center space-x-2">
           <Upload className="w-4 h-4 text-[#16A34A]" />
-          <span>Upload New Advertisement</span>
+          <span>Upload New Banner / Advertisement</span>
         </h3>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-slate-700 mr-1">Display Placement:</span>
+          <button
+            type="button"
+            onClick={() => setPlacement('HERO_BANNER')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+              placement === 'HERO_BANNER'
+                ? 'bg-[#064E3B] text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            Homepage Hero Banner (Full-Width)
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlacement('MARQUEE')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+              placement === 'MARQUEE'
+                ? 'bg-[#064E3B] text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            Scrolling Offer Strip
+          </button>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>

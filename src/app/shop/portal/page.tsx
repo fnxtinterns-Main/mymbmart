@@ -50,9 +50,10 @@ export default function ShopPartnerPortalPage() {
   const [partner, setPartner] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Photo Upload States
+  // Photo Upload & Product Removal States
   const [photoToast, setPhotoToast] = useState<string | null>(null);
   const [uploadingPhotoFor, setUploadingPhotoFor] = useState<string | null>(null);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
 
   // Live Store Order Management State
   const [storeOrders, setStoreOrders] = useState<any[]>([]);
@@ -525,6 +526,30 @@ export default function ShopPartnerPortalPage() {
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const handleRemoveProduct = async (productId: string, productName: string) => {
+    if (!confirm(`Remove "${productName}" from your live catalog?`)) return;
+    setDeletingProductId(productId);
+    try {
+      const res = await fetch(`/api/products?id=${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setMyProducts((prev) => prev.filter((item) => item.id !== productId));
+        setPhotoToast(`Removed "${productName}" from your catalog.`);
+        setTimeout(() => setPhotoToast(null), 3500);
+        refreshStoreProducts();
+      } else {
+        alert(data.message || 'Failed to remove product.');
+      }
+    } catch (e: any) {
+      alert(e?.message || 'Network error while removing product.');
+    } finally {
+      setDeletingProductId(null);
     }
   };
 
@@ -2434,7 +2459,7 @@ export default function ShopPartnerPortalPage() {
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                       <label className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1.5 rounded-xl border border-emerald-200 transition cursor-pointer">
                         <Camera className="w-3.5 h-3.5 text-emerald-600" />
                         <span>{uploadingPhotoFor === p.id ? 'Saving Photo...' : 'Upload / Change Photo'}</span>
@@ -2449,7 +2474,16 @@ export default function ShopPartnerPortalPage() {
                           }}
                         />
                       </label>
-                      <span className="font-mono text-[10px] text-slate-400">{p.sku || p.id}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveProduct(p.id, p.name)}
+                        disabled={deletingProductId === p.id}
+                        className="inline-flex items-center space-x-1 text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-1.5 rounded-xl border border-rose-200 transition cursor-pointer disabled:opacity-50"
+                        title="Remove product from catalog"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{deletingProductId === p.id ? 'Removing...' : 'Remove'}</span>
+                      </button>
                     </div>
                   </div>
                 ))}

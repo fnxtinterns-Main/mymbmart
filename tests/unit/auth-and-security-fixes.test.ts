@@ -75,3 +75,10 @@ test('POST /api/admin/login rate limits repeated failed attempts with 429', asyn
   }
   assert.equal(lastStatus, 429);
 });
+
+test('DELETE /api/products rejects unauthenticated requests with 401', async () => {
+  const res = await fetch(`${BASE_URL}/api/products?id=nonexistent`, {
+    method: 'DELETE',
+  });
+  assert.equal(res.status, 401);
+});

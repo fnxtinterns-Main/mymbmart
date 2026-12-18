@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 
 export type AdDurationUnit = 'days' | 'months' | 'years';
 export type AdStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type AdPlacement = 'HERO_BANNER' | 'MARQUEE';
 
 export interface AdvertisementItem {
   id: string;
@@ -11,6 +12,7 @@ export interface AdvertisementItem {
   discount?: string;
   imageUrl: string;
   linkUrl?: string;
+  placement?: AdPlacement;
   storeId?: string;
   storeName?: string;
   durationValue: number;

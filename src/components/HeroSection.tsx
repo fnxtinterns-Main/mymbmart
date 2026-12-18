@@ -17,11 +17,19 @@ import {
 } from 'lucide-react';
 import { InteractiveGlassCard } from '@/components/visionos/VisionShell';
 
-const HERO_BANNERS = [
+interface HeroBannerSlide {
+  src: string;
+  alt: string;
+  href: string;
+  isDefaultPrimary?: boolean;
+}
+
+const DEFAULT_HERO_BANNERS: HeroBannerSlide[] = [
   {
     src: '/images/hero_banner.jpg',
     alt: 'MegaBachatMart - Bachat Bhi. Kamai Bhi! Save 5% Instantly.',
     href: '/shop',
+    isDefaultPrimary: true,
   },
   {
     src: '/images/mobile_recharge_banner.jpg',
@@ -41,29 +49,52 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onJoinClick,
   onSavingsClick,
 }) => {
+  const [banners, setBanners] = useState<HeroBannerSlide[]>(DEFAULT_HERO_BANNERS);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    fetch('/api/advertisements', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success && Array.isArray(data.ads)) {
+          const uploadedHeroBanners: HeroBannerSlide[] = data.ads
+            .filter((ad: any) => ad?.placement === 'HERO_BANNER' && ad?.imageUrl)
+            .map((ad: any) => ({
+              src: ad.imageUrl,
+              alt: ad.title || 'MegaBachatMart Promotional Banner',
+              href: ad.storeId
+                ? `/shop?storeId=${encodeURIComponent(ad.storeId)}`
+                : ad.linkUrl || '/shop',
+            }));
+          if (uploadedHeroBanners.length > 0) {
+            setBanners([...DEFAULT_HERO_BANNERS, ...uploadedHeroBanners]);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const goToSlide = (next: number) => {
-    const idx = (next + HERO_BANNERS.length) % HERO_BANNERS.length;
+    const idx = (next + banners.length) % banners.length;
     setActiveSlide(idx);
     const el = trackRef.current;
     if (el) el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
   };
 
   useEffect(() => {
-    if (isPaused) return;
+    if (isPaused || banners.length <= 1) return;
     const timer = setInterval(() => {
       setActiveSlide((prev) => {
-        const next = (prev + 1) % HERO_BANNERS.length;
+        const next = (prev + 1) % banners.length;
         const el = trackRef.current;
         if (el) el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
         return next;
       });
     }, 4500);
     return () => clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, banners.length]);
 
   return (
     <section className="relative overflow-hidden w-full max-w-full pt-[1rem] pb-[2.5rem] sm:pt-[1.5rem] sm:pb-[3.5rem]">
@@ -79,12 +110,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             ref={trackRef}
             className="flex overflow-x-hidden scroll-smooth"
           >
-            {HERO_BANNERS.map((banner, idx) => (
+            {banners.map((banner, idx) => (
               <div
-                key={banner.src}
-                className={`relative w-full shrink-0 aspect-[3840/1271] ${
-                  idx === 1 ? 'bg-gradient-to-r from-[#09335b] via-[#0c5d6f] to-[#138453]' : 'bg-white'
-                }`}
+                key={`${banner.src}-${idx}`}
+                className="relative w-full shrink-0 aspect-[3840/1271] bg-white"
               >
                 <Image
                   src={banner.src}
@@ -94,9 +123,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   unoptimized
                   quality={100}
                   sizes="100vw"
-                  className={idx === 0 ? 'object-cover object-center' : 'object-contain object-center'}
+                  className="object-cover object-center"
                 />
-                {idx === 0 && (
+                {banner.isDefaultPrimary && (
                   <div
                     aria-hidden="true"
                     style={{ backgroundColor: '#ffffff' }}
@@ -137,7 +166,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </button>
 
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-black/30 backdrop-blur-xs px-3 py-1.5 rounded-full">
-            {HERO_BANNERS.map((banner, idx) => (
+            {banners.map((banner, idx) => (
               <button
                 key={banner.src}
                 type="button"

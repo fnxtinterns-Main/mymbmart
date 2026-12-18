@@ -306,5 +306,36 @@ export async function updateCatalogProductStock(productId: string, stockQuantity
   return target || null;
 }
 
+export async function removeCatalogProduct(productId: string): Promise<boolean> {
+  const cleanId = productId.trim().toLowerCase();
+  const current = getCatalogProducts();
+  const next = current.filter(
+    (p) => p.id.toLowerCase() !== cleanId && !(p.sku && p.sku.toLowerCase() === cleanId)
+  );
+  const removed = next.length < current.length;
+
+  globalForCatalog.dynamicCatalogProducts = next;
+  globalForCatalog.lastCatalogSyncAt = 0;
+
+  if (isRedisConfigured()) {
+    await redisSet('catalog:custom_products', next).catch(() => {});
+  }
+
+  try {
+    const { prisma } = await import('./prisma');
+    const skuCode = `MBM-SKU-${productId.toUpperCase()}`;
+    await prisma.product.updateMany({
+      where: {
+        OR: [{ id: productId }, { sku: productId }, { sku: skuCode }],
+      },
+      data: { isActive: false },
+    });
+  } catch (dbErr) {
+    console.warn('PostgreSQL product deactivation deferred:', dbErr);
+  }
+
+  return removed;
+}
+
 // Backward compatible export
 export const CATALOG_PRODUCTS = getCatalogProducts();

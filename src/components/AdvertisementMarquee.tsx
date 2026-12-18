@@ -12,7 +12,7 @@ export const AdvertisementMarquee: React.FC = () => {
       .then((res) => res.json())
       .then((data) => {
         if (data?.success && Array.isArray(data.ads)) {
-          setAds(data.ads);
+          setAds(data.ads.filter((ad: AdvertisementItem) => ad.placement !== 'HERO_BANNER'));
         }
       })
       .catch(() => {});

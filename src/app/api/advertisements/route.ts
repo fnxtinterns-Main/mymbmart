@@ -242,6 +242,7 @@ export async function POST(req: Request) {
       partnerOwnerName = '',
       durationValue,
       durationUnit,
+      placement,
     } = body;
 
     const requestedStoreId = String(storeId || '').trim();
@@ -301,6 +302,7 @@ export async function POST(req: Request) {
       discount: String(discount || '').trim() || undefined,
       imageUrl: finalImageUrl,
       linkUrl: String(linkUrl || '').trim() || undefined,
+      placement: !isPartnerSubmission && placement === 'HERO_BANNER' ? 'HERO_BANNER' : 'MARQUEE',
       storeId: cleanStoreId || undefined,
       storeName: resolvedMeta.storeName || undefined,
       durationValue: val,
