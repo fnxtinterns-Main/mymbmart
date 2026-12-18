@@ -2635,21 +2635,43 @@ export default function ShopPartnerPortalPage() {
                               >
                                 {isSaving ? 'Saving...' : isSaved ? 'Saved ✓' : 'Save'}
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveProduct(p.id, p.name)}
+                                disabled={deletingProductId === p.id}
+                                className="inline-flex items-center space-x-1 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 px-2.5 py-2 rounded-xl border border-rose-200 transition cursor-pointer disabled:opacity-50"
+                                title={`Remove ${p.name}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{deletingProductId === p.id ? '...' : 'Remove'}</span>
+                              </button>
                             </div>
                           ) : (
-                            <div
-                              className={`shrink-0 text-center px-3.5 py-2 rounded-2xl border ${
-                                units > 0
-                                  ? 'bg-[#E6F7EE] border-emerald-300 text-[#064E3B]'
-                                  : 'bg-rose-50 border-rose-200 text-rose-700'
-                              }`}
-                            >
-                              <div className="font-black leading-none text-lg sm:text-xl text-[#16A34A]">
-                                {units}
+                            <div className="flex items-center gap-2 shrink-0 ml-auto">
+                              <div
+                                className={`text-center px-3.5 py-2 rounded-2xl border ${
+                                  units > 0
+                                    ? 'bg-[#E6F7EE] border-emerald-300 text-[#064E3B]'
+                                    : 'bg-rose-50 border-rose-200 text-rose-700'
+                                }`}
+                              >
+                                <div className="font-black leading-none text-lg sm:text-xl text-[#16A34A]">
+                                  {units}
+                                </div>
+                                <div className="text-[10px] font-extrabold uppercase tracking-wider mt-1">
+                                  {units > 0 ? 'In Stock' : 'Out'}
+                                </div>
                               </div>
-                              <div className="text-[10px] font-extrabold uppercase tracking-wider mt-1">
-                                {units > 0 ? 'In Stock' : 'Out'}
-                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveProduct(p.id, p.name)}
+                                disabled={deletingProductId === p.id}
+                                className="inline-flex items-center space-x-1 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 px-3 py-2.5 rounded-xl border border-rose-200 transition cursor-pointer disabled:opacity-50"
+                                title={`Remove ${p.name}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>{deletingProductId === p.id ? 'Removing...' : 'Remove'}</span>
+                              </button>
                             </div>
                           )}
                         </div>
