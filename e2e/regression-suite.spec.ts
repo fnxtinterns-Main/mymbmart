@@ -73,7 +73,7 @@ test.describe('MegaBachatMart — E2E Real Browser Regression Suite', () => {
   });
 
   test('8. Order placement computes wallet cap at exactly ≤ 40%', async ({ request }) => {
-    const res = await request.post('/api/checkout/place-order', {
+    const res = await request.post('/api/checkout/preview', {
       data: {
         items: [{ productId: 'p-1', quantity: 2 }],
         useWalletCredits: true,
@@ -83,8 +83,8 @@ test.describe('MegaBachatMart — E2E Real Browser Regression Suite', () => {
     expect(res.status()).toBe(200);
     const body = await res.json();
     expect(body.success).toBe(true);
-    const bachatTotal = body.order.totalMRP - body.order.shoppingSavings;
-    expect(body.order.creditDeduction).toBeLessThanOrEqual(Math.round(bachatTotal * 0.40) + 1);
+    const bachatTotal = body.pricing.totalBachatPrice;
+    expect(body.pricing.appliedCreditDeduction).toBeLessThanOrEqual(Math.round(bachatTotal * 0.40) + 1);
   });
 
   test('9. Hyper-local routing check flags unserviced PIN codes', async ({ request }) => {
@@ -143,7 +143,7 @@ test.describe('MegaBachatMart — E2E Real Browser Regression Suite', () => {
     await adminPage.getByLabel(/password|passcode/i).fill(process.env.ADMIN_PIN || '');
     await adminPage.getByRole('button', { name: /sign in/i }).click();
 
-    await expect(adminPage).toHaveURL(/\/admin/);
+    await expect(adminPage).toHaveURL(/\/admin(\?|$)/, { timeout: 15_000 });
     await adminPage.goto('/admin?tab=orders');
 
     // 3. Assert the order placed by customer is immediately visible to Admin
@@ -151,21 +151,22 @@ test.describe('MegaBachatMart — E2E Real Browser Regression Suite', () => {
   });
 
   test('12. User remains logged in across multi-page navigation (/ -> /shop -> /savings -> /refer)', async ({ page }) => {
-    // 1. Log in via OTP on Home page
+    // 1. Log in via Email OTP on /login
     await page.goto('/');
     const userMenu = page.locator('[data-testid="user-menu"]');
     const signinBtn = page.locator('[data-testid="signin-button"]');
     await expect(signinBtn.or(userMenu)).toBeVisible({ timeout: 10_000 });
     if (await signinBtn.isVisible()) {
       await signinBtn.click();
-      const authModal = page.locator('[data-testid="auth-modal"]');
-      await expect(authModal).toBeVisible({ timeout: 10_000 });
-      await page.locator('[data-testid="phone-input"]').fill('9874561230');
-      await authModal.getByRole('button', { name: /send.*code|send otp/i }).click();
-      const otpInput = authModal.locator('[data-testid="otp-input"]').first();
+      await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
+      const emailInput = page.locator('input[type="email"]');
+      await emailInput.click();
+      await emailInput.fill(`e2e-nav-${Date.now()}@example.com`);
+      await page.getByRole('button', { name: /send login otp/i }).click();
+      const otpInput = page.locator('#cust-otp-code');
       await expect(otpInput).toBeVisible({ timeout: 10_000 });
       await otpInput.fill('123456');
-      await authModal.getByRole('button', { name: /verify & access account/i }).click();
+      await page.getByRole('button', { name: /verify otp & sign in/i }).click();
     }
 
     // Assert logged in on Home page

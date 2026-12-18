@@ -84,6 +84,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: next-build-${{ github.sha }}
+          include-hidden-files: true
           path: |
             .next
             prisma
@@ -218,7 +219,9 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Playwright E2E Regression Suite
-        run: npx playwright test
+        run: |
+          if [ ! -f .next/BUILD_ID ]; then npm run build; fi
+          npx playwright test
         env:
           E2E_TEST_MODE: 'true'
 

@@ -64,6 +64,18 @@ test.describe('Module 5, 6, 7 & 8 — Checkout, Orders, Savings, Wallet & Referr
   });
 
   test('TC-SAVE-001..007 & TC-WALLET-001..010: Savings & Passbook page and API verify 3-tier streams and ledger', async ({ page, request }) => {
+    const unauthRes = await request.get('/api/savings');
+    expect(unauthRes.status()).toBe(401);
+
+    const email = `e2e-savings-${Date.now()}@example.com`;
+    await request.post('/api/auth/otp', {
+      data: { action: 'SEND', identifier: email },
+    });
+    const verifyRes = await request.post('/api/auth/otp', {
+      data: { action: 'VERIFY', identifier: email, otp: '123456', name: 'E2E Savings User' },
+    });
+    expect(verifyRes.status()).toBe(200);
+
     const savRes = await request.get('/api/savings');
     expect(savRes.status()).toBe(200);
     const savJson = await savRes.json();

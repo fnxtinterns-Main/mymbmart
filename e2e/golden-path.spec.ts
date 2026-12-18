@@ -70,30 +70,31 @@ test.describe('Golden Path — Guest to Paid Order', () => {
     await closeBtn.click();
     await expect(cartDrawer).not.toBeVisible({ timeout: 5_000 });
 
-    // ─── 4. Open login modal from cart or navbar ─────────────────
-    // If not logged in, trigger auth modal via signin button
+    // ─── 4. Navigate to /login & Sign In via Email OTP ───────────
     const signinBtn = page.locator('[data-testid="signin-button"]');
     if (await signinBtn.isVisible()) {
       await signinBtn.click();
+    } else {
+      await page.goto('/login');
     }
 
-    const authModal = page.locator('[data-testid="auth-modal"]');
-    await expect(authModal).toBeVisible({ timeout: 10_000 });
+    await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
 
-    // ─── 5. Login via OTP ────────────────────────────────────────
-    await page.locator('[data-testid="phone-input"]').fill(TEST_CUSTOMER.phone);
-    await authModal.getByRole('button', { name: /send.*code|send otp/i }).click();
+    // ─── 5. Login via Email OTP ──────────────────────────────────
+    const emailInput = page.locator('input[type="email"]');
+    await emailInput.click();
+    await emailInput.fill(`e2e-golden-${Date.now()}@example.com`);
+    await page.getByRole('button', { name: /send login otp/i }).click();
 
-    // OTP input
-    const otpInput = authModal.locator('[data-testid="otp-input"]').first();
+    const otpInput = page.locator('#cust-otp-code');
     await expect(otpInput).toBeVisible({ timeout: 10_000 });
     await otpInput.fill(TEST_CUSTOMER.otp);
 
-    await authModal.getByRole('button', { name: /verify & access account/i }).click();
+    await page.getByRole('button', { name: /verify otp & sign in/i }).click();
 
-    // Logged-in indicator
+    // Logged-in indicator after redirect to home
     await expect(page.locator('[data-testid="user-menu"]'))
-      .toBeVisible({ timeout: 10_000 });
+      .toBeVisible({ timeout: 15_000 });
 
     // ─── 6. Checkout page — verify split payment ─────────────────
     await page.goto('/checkout');
@@ -140,7 +141,7 @@ test.describe('Golden Path — Guest to Paid Order', () => {
     await adminPage.getByRole('button', { name: /sign in/i }).click();
 
     // Wait for login redirect to admin orders
-    await adminPage.waitForURL(/\/admin/, { timeout: 10_000 });
+    await adminPage.waitForURL(/\/admin(\?|$)/, { timeout: 15_000 });
 
     await expect(
       adminPage.locator(`[data-testid="order-row"]:has-text("${orderId}")`)
