@@ -207,9 +207,10 @@ let routingConfigHistory: Array<{ timestamp: string; config: RoutingConfig; chan
 ];
 
 // ----------------------------------------------------
-// SEED CANDIDATE SHOPS (Ranchi Hyperlocal Network)
+// SEED CANDIDATE SHOPS (Test mode only; empty in production)
 // ----------------------------------------------------
-export const registeredCandidateShops: CandidateShop[] = [
+const IS_ROUTING_TEST_SEED = process.env.E2E_TEST_MODE === 'true' || process.env.NODE_ENV === 'test';
+export const registeredCandidateShops: CandidateShop[] = IS_ROUTING_TEST_SEED ? [
   {
     id: 'MBM-SHP-834001-23',
     name: 'Test Store',
@@ -288,12 +289,12 @@ export const registeredCandidateShops: CandidateShop[] = [
     lastOrderAt: new Date(Date.now() - 3600000 * 1).toISOString(),
     createdAt: '2024-10-01T00:00:00Z',
   }
-];
+] : [];
 
 // ----------------------------------------------------
-// SEED SHOP LISTINGS (Catalog pricing & on-hand inventory)
+// SEED SHOP LISTINGS (Test mode only; empty in production)
 // ----------------------------------------------------
-export const registeredShopListings: ShopItemListing[] = [
+export const registeredShopListings: ShopItemListing[] = IS_ROUTING_TEST_SEED ? [
   // Chotanagpur Tribal & Retail Hub
   { shopId: 'MBM-SHP-834006-03', skuId: 'MB-SHG-AMLA-500G', skuCode: 'MB-SHG-AMLA-500G', productName: 'Organic Amla & Mango Murabba 500g', price: 165, stockOnHand: 60, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
   { shopId: 'MBM-SHP-834006-03', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 160, stockOnHand: 20, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
@@ -303,7 +304,7 @@ export const registeredShopListings: ShopItemListing[] = [
   { shopId: 'shop-rch-05', skuId: 'MB-GRO-FORT-1L', skuCode: 'MB-GRO-FORT-1L', productName: 'Fortune Premium Kachi Ghani Mustard Oil 1L', price: 150, stockOnHand: 90, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
   { shopId: 'shop-rch-05', skuId: 'MB-SHG-AMLA-500G', skuCode: 'MB-SHG-AMLA-500G', productName: 'Organic Amla & Mango Murabba 500g', price: 170, stockOnHand: 40, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
   { shopId: 'shop-rch-05', skuId: 'MB-DAL-TOOR-1K', skuCode: 'MB-DAL-TOOR-1K', productName: 'Tata Sampann Unpolished Toor Dal 1kg', price: 175, stockOnHand: 80, stockReserved: 0, status: 'LIVE', hasValidBatch: true },
-];
+] : [];
 
 // Audit logs persistent store
 export const routingAuditLogs: RoutingAuditLogEntry[] = [];

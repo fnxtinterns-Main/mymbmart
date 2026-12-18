@@ -4,6 +4,7 @@ import "./globals.css";
 import { WebMcpAgentRegistry } from '@/components/WebMcpAgentRegistry';
 import { PageLoader } from '@/components/PageLoader';
 import { PwaUpdater } from '@/components/PwaUpdater';
+import { VisionThemeProvider } from '@/components/visionos/VisionThemeProvider';
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mymbmart.com"),
@@ -313,13 +314,15 @@ export default function RootLayout({
         {/* Apple Sign in with Apple JS SDK (Uncomment once Services ID is configured) */}
         {/* <script type="text/javascript" src="https://appleid.cdn-apple.com/appleauth/static/jsapi/appleid/1/en_US/appleid.auth.js" async defer></script> */}
       </head>
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased selection:bg-brand-orange selection:text-white overflow-x-hidden w-full max-w-full">
-        <Suspense fallback={null}>
-          <PageLoader />
-        </Suspense>
-        <WebMcpAgentRegistry />
-        <PwaUpdater />
-        {children}
+      <body className="min-h-screen antialiased selection:bg-brand-orange selection:text-white overflow-x-hidden w-full max-w-full">
+        <VisionThemeProvider>
+          <Suspense fallback={null}>
+            <PageLoader />
+          </Suspense>
+          <WebMcpAgentRegistry />
+          <PwaUpdater />
+          {children}
+        </VisionThemeProvider>
       </body>
     </html>
   );

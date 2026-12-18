@@ -3,21 +3,20 @@
 import React, { useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
 import { HeroSection } from '@/components/HeroSection';
 import { CartDrawer } from '@/components/CartDrawer';
-import { AuthModal } from '@/components/AuthModal';
 import { AdvertisementMarquee } from '@/components/AdvertisementMarquee';
 import { OrderTrackingModal } from '@/components/OrderTrackingModal';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Footer } from '@/components/Footer';
 import { ShopByStoreModal } from '@/components/ShopByStoreModal';
 
-import { initialWallet } from '@/lib/data';
 import { CATALOG_PRODUCTS } from '@/lib/catalog';
 import { CartItem, ProductItem, UserProfile } from '@/lib/types';
 import { OrderRecord } from '@/lib/ordersStore';
-import { getStoredUserSession, saveUserSession, hydrateUserProfile } from '@/lib/userSession';
+import { getStoredUserSession } from '@/lib/userSession';
 
 import { 
   ArrowRight, 
@@ -29,6 +28,7 @@ import {
 } from 'lucide-react';
 
 export default function Home() {
+  const router = useRouter();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
@@ -71,7 +71,6 @@ export default function Home() {
   }, [cartItems]);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [orderToast, setOrderToast] = useState<string | null>(null);
   const [addedId, setAddedId] = useState<string | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null);
@@ -127,7 +126,6 @@ export default function Home() {
         isLoggedIn={isLoggedIn}
         cartCount={cartItems.reduce((acc, i) => acc + i.quantity, 0)}
         onOpenCart={() => setIsCartOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
       />
 
       <main className="flex-1 space-y-12 sm:space-y-16 pb-16">
@@ -137,7 +135,7 @@ export default function Home() {
           onShopClick={() => {
             window.location.href = '/shop';
           }}
-          onJoinClick={() => setIsAuthOpen(true)}
+          onJoinClick={() => router.push('/register')}
           onSavingsClick={() => {
             window.location.href = '/savings';
           }}
@@ -265,7 +263,7 @@ export default function Home() {
               </div>
 
               <button
-                onClick={() => setIsAuthOpen(true)}
+                onClick={() => router.push('/register')}
                 className="w-full bg-brand-orange hover:bg-brand-orange-hover text-white font-extrabold py-3.5 rounded-2xl shadow-lg shadow-orange-500/25 transition flex items-center justify-center space-x-2 active:scale-95 text-sm"
               >
                 <span>Join Free</span>
@@ -580,7 +578,7 @@ export default function Home() {
             </p>
             <div className="flex flex-wrap justify-center gap-4 pt-2">
               <button
-                onClick={() => setIsAuthOpen(true)}
+                onClick={() => router.push('/register')}
                 className="bg-brand-orange hover:bg-brand-orange-hover text-white font-extrabold px-8 py-4 rounded-full shadow-lg shadow-orange-500/30 text-sm sm:text-base transition cursor-pointer"
               >
                 Join Now — It's Free
@@ -607,7 +605,7 @@ export default function Home() {
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={handleRemoveItem}
         onClearCart={() => setCartItems([])}
-        walletBalance={initialWallet.balance}
+        walletBalance={0}
         onOrderSuccess={(orderData) => {
           setActiveOrder(orderData);
           setIsTrackingOpen(true);
@@ -622,18 +620,6 @@ export default function Home() {
         onClose={() => setIsTrackingOpen(false)}
         order={activeOrder}
         onOrderUpdated={(updated) => setActiveOrder(updated)}
-      />
-
-      {/* Auth Modal (Sign In / Register) */}
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        onLoginSuccess={(u) => {
-          const hydrated = hydrateUserProfile(u);
-          setUser(hydrated);
-          setIsLoggedIn(true);
-          saveUserSession(hydrated);
-        }}
       />
 
       {/* Mobile Bottom Navigation Bar */}

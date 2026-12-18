@@ -1,44 +1,107 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { 
-  Building2, 
-  CheckCircle2, 
-  Store, 
-  FileText, 
-  CreditCard, 
-  ArrowRight, 
-  ShieldCheck, 
-  Sparkles, 
-  AlertCircle,
+import {
+  ShoppingBasket,
+  Store,
+  Sprout,
+  Users,
+  Utensils,
+  Milk,
+  Check,
+  IdCard,
   Camera,
-  Trash2,
-  FileUp,
+  CheckCircle2,
+  Building2,
+  FileBadge,
+  Landmark,
+  ArrowLeft,
+  ArrowRight,
+  Send,
+  Copy,
   Mail,
-  KeyRound,
-  X
 } from 'lucide-react';
-import Image from 'next/image';
+import {
+  VisionShell,
+  InteractiveGlassCard,
+  AnimatedSvgCheckmark,
+  useVision,
+  createClickRipple,
+} from '@/components/visionos/VisionShell';
 
-export default function ShopRegistrationPage() {
-  const [currentStep, setCurrentStep] = useState<number>(1);
+const PARTNER_CATEGORIES = [
+  { label: 'Daily Grocery', sub: 'Kirana & essentials', value: 'KIRANA_GENERAL', icon: ShoppingBasket, bg: 'bg-emerald-500/20 dark:text-emerald-400 text-emerald-700' },
+  { label: 'Supermarket', sub: 'Multi-aisle retail', value: 'SUPERMARKET', icon: Store, bg: 'bg-lime-500/20 dark:text-lime-400 text-lime-800' },
+  { label: 'Farm Fresh', sub: 'Fruits & organics', value: 'FARM_FRESH', icon: Sprout, bg: 'bg-emerald-500/20 dark:text-emerald-400 text-emerald-700' },
+  { label: 'SHG Women Cooperative', sub: 'Zero-commission SHG', value: 'SHG_COOPERATIVE', icon: Users, bg: 'bg-amber-500/20 dark:text-amber-400 text-amber-800' },
+  { label: 'Home Kitchen', sub: 'Tiffins & snacks', value: 'CLOUD_KITCHEN', icon: Utensils, bg: 'bg-amber-500/20 dark:text-amber-400 text-amber-800' },
+  { label: 'Dairy & Bakery', sub: 'Fresh milk & bakes', value: 'DAIRY_BAKERY', icon: Milk, bg: 'bg-lime-500/20 dark:text-lime-400 text-lime-800' },
+];
+
+const BANK_MAP: Record<string, string> = {
+  SBIN: 'State Bank of India',
+  HDFC: 'HDFC Bank',
+  ICIC: 'ICICI Bank',
+  UTIB: 'Axis Bank',
+  PUNB: 'Punjab National Bank',
+};
+
+function PartnerWizardContent() {
+  const { showToast, fireConfetti } = useVision();
+
+  const [step, setStep] = useState<number>(1);
+  const [slideDir, setSlideDir] = useState<'next' | 'prev'>('next');
   const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [submittedApp, setSubmittedApp] = useState<any | null>(null);
-  const [showApprovalPopup, setShowApprovalPopup] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const [submittedAppId, setSubmittedAppId] = useState<string | null>(null);
 
-  // Step 4 Email OTP Verification State
+  // Email OTP state (required by /api/v1/shop/apply)
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpInput, setEmailOtpInput] = useState('');
   const [emailOtpSending, setEmailOtpSending] = useState(false);
   const [emailOtpVerifying, setEmailOtpVerifying] = useState(false);
-  const [emailOtpError, setEmailOtpError] = useState('');
-  const [emailOtpInfo, setEmailOtpInfo] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [emailVerificationToken, setEmailVerificationToken] = useState('');
-  const [emailOtpSecondsLeft, setEmailOtpSecondsLeft] = useState(0);
-  const [isBranchMode, setIsBranchMode] = useState(false);
+  const [emailOtpSeconds, setEmailOtpSeconds] = useState(0);
+
+  const [selectedCategoryLabel, setSelectedCategoryLabel] = useState('Daily Grocery');
+  const [formData, setFormData] = useState({
+    shopName: '',
+    ownerName: '',
+    phone: '',
+    email: '',
+    address: '',
+    city: 'Ranchi',
+    state: 'Jharkhand',
+    pincode: '',
+    businessType: 'KIRANA_GENERAL',
+    yearsInBusiness: '1–3 years',
+    gstin: '',
+    fssaiNumber: '',
+    tradeLicenseNumber: '',
+    panNumber: '',
+    bankName: '',
+    bankAccountNumber: '',
+    confirmBankAccountNumber: '',
+    ifscCode: '',
+    upiId: '',
+    slaAgreed: false,
+    documents: {
+      tradeLicenseUrl: '',
+      fssaiCertUrl: '',
+      panCardUrl: '',
+      storePhotoUrl: '',
+    },
+  });
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [uploads, setUploads] = useState<
+    Record<'panCardUrl' | 'storePhotoUrl', { progress: number; fileName: string; uploading: boolean; dragOver: boolean }>
+  >({
+    panCardUrl: { progress: 0, fileName: '', uploading: false, dragOver: false },
+    storePhotoUrl: { progress: 0, fileName: '', uploading: false, dragOver: false },
+  });
 
   useEffect(() => {
     if (typeof window !== 'undefined' && window.location.search.includes('mode=new-branch')) {
@@ -46,7 +109,6 @@ export default function ShopRegistrationPage() {
         const raw = sessionStorage.getItem('mbm_add_branch_prefill');
         if (raw) {
           const parsed = JSON.parse(raw);
-          setIsBranchMode(true);
           setFormData((prev) => ({
             ...prev,
             shopName: parsed.shopName || prev.shopName,
@@ -62,260 +124,100 @@ export default function ShopRegistrationPage() {
   }, []);
 
   useEffect(() => {
-    if (emailOtpSecondsLeft <= 0 || emailVerified) return;
-    const timer = setInterval(() => {
-      setEmailOtpSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    if (emailOtpSeconds <= 0 || emailVerified) return;
+    const timer = setInterval(() => setEmailOtpSeconds((p) => (p > 0 ? p - 1 : 0)), 1000);
     return () => clearInterval(timer);
-  }, [emailOtpSecondsLeft, emailVerified]);
+  }, [emailOtpSeconds, emailVerified]);
 
-  // Form State
-  const [formData, setFormData] = useState({
-    shopName: '',
-    ownerName: '',
-    phone: '',
-    email: '',
-    address: '',
-    city: 'Ranchi',
-    state: 'Jharkhand',
-    pincode: '834001',
-    businessType: 'KIRANA_GENERAL',
-    yearsInBusiness: 5,
-    fssaiNumber: '',
-    tradeLicenseNumber: '',
-    gstin: '',
-    panNumber: '',
-    bankName: '',
-    bankAccountNumber: '',
-    ifscCode: '',
-    // Document URLs (Attached verification proofs)
-    documents: {
-      tradeLicenseUrl: '',
-      fssaiCertUrl: '',
-      panCardUrl: '',
-      storePhotoUrl: '',
-    }
-  });
-
-  // Track file metadata & preview for uploaded documents
-  const [docUploads, setDocUploads] = useState<{
-    [key: string]: {
-      fileName: string;
-      previewUrl: string;
-      isPdf: boolean;
-      uploading: boolean;
-    };
-  }>({});
-
-  // Field validation helpers
-  const cleanPhone = formData.phone.replace(/\D/g, '');
-  const cleanFssai = formData.fssaiNumber.replace(/\D/g, '');
-  const cleanPan = formData.panNumber.trim().toUpperCase();
-  const cleanPincode = formData.pincode.replace(/\D/g, '');
-  const cleanIfsc = formData.ifscCode.trim().toUpperCase();
-
-  const isPhoneValid = cleanPhone.length === 10;
-  const isFssaiValid = cleanFssai.length === 14;
-  const isPanValid = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(cleanPan);
-  const isPincodeValid = cleanPincode.length === 6;
-  const isIfscValid = /^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc);
-
-  const handleFileUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-    docKey: 'fssaiCertUrl' | 'tradeLicenseUrl' | 'panCardUrl' | 'storePhotoUrl'
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const uploadDoc = async (file: File, docKey: 'panCardUrl' | 'storePhotoUrl') => {
     if (file.size > 10 * 1024 * 1024) {
-      setErrorMsg(`File "${file.name}" exceeds 10MB limit. Please upload a smaller file.`);
+      showToast(`File "${file.name}" exceeds 10MB limit.`, 'error');
       return;
     }
 
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    const localPreview = URL.createObjectURL(file);
-
-    setDocUploads((prev) => ({
+    setUploads((prev) => ({
       ...prev,
-      [docKey]: {
-        fileName: file.name,
-        previewUrl: localPreview,
-        isPdf,
-        uploading: true,
-      },
+      [docKey]: { progress: 25, fileName: file.name, uploading: true, dragOver: false },
     }));
 
     try {
-      const uploadData = new FormData();
-      uploadData.append('file', file);
-      uploadData.append('docType', docKey);
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('docType', docKey);
 
-      const res = await fetch('/api/v1/shop/upload-doc', {
-        method: 'POST',
-        body: uploadData,
-      });
+      setUploads((prev) => ({
+        ...prev,
+        [docKey]: { ...prev[docKey], progress: 70 },
+      }));
 
+      const res = await fetch('/api/v1/shop/upload-doc', { method: 'POST', body: fd });
       const data = await res.json();
-      if (data.success && data.url) {
+
+      if (res.ok && data.success && data.url) {
         setFormData((prev) => ({
           ...prev,
-          documents: {
-            ...prev.documents,
-            [docKey]: data.url,
-          },
+          documents: { ...prev.documents, [docKey]: data.url },
         }));
-        setDocUploads((prev) => ({
+        setUploads((prev) => ({
           ...prev,
-          [docKey]: {
-            ...prev[docKey],
-            uploading: false,
-            previewUrl: data.url,
-          },
+          [docKey]: { progress: 100, fileName: file.name, uploading: false, dragOver: false },
         }));
+        showToast(`Verified upload: ${file.name}`, 'success');
       } else {
-        // Fallback to base64 data URL
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const base64 = reader.result as string;
-          setFormData((prev) => ({
-            ...prev,
-            documents: {
-              ...prev.documents,
-              [docKey]: base64,
-            },
-          }));
-          setDocUploads((prev) => ({
-            ...prev,
-            [docKey]: {
-              ...prev[docKey],
-              uploading: false,
-            },
-          }));
-        };
-        reader.readAsDataURL(file);
-      }
-    } catch (err) {
-      console.warn('Direct upload notice, falling back to base64 encoding:', err);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64 = reader.result as string;
-        setFormData((prev) => ({
+        setUploads((prev) => ({
           ...prev,
-          documents: {
-            ...prev.documents,
-            [docKey]: base64,
-          },
+          [docKey]: { progress: 0, fileName: '', uploading: false, dragOver: false },
         }));
-        setDocUploads((prev) => ({
-          ...prev,
-          [docKey]: {
-            ...prev[docKey],
-            uploading: false,
-          },
-        }));
-      };
-      reader.readAsDataURL(file);
+        showToast(data.message || 'Upload failed.', 'error');
+      }
+    } catch {
+      setUploads((prev) => ({
+        ...prev,
+        [docKey]: { progress: 0, fileName: '', uploading: false, dragOver: false },
+      }));
+      showToast('Upload failed. Please retry.', 'error');
     }
   };
 
-  const handleRemoveDoc = (
-    docKey: 'fssaiCertUrl' | 'tradeLicenseUrl' | 'panCardUrl' | 'storePhotoUrl'
-  ) => {
-    setDocUploads((prev) => {
-      const updated = { ...prev };
-      delete updated[docKey];
-      return updated;
-    });
-    setFormData((prev) => ({
-      ...prev,
-      documents: {
-        ...prev.documents,
-        [docKey]: '',
-      },
-    }));
-  };
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-    if (name === 'email') {
-      setEmailVerified(false);
-      setEmailVerificationToken('');
-      setEmailOtpSent(false);
-      setEmailOtpInput('');
-      setEmailOtpError('');
-      setEmailOtpInfo('');
+  const validateStep = (targetStep: number) => {
+    const nextErr: Record<string, string> = {};
+    if (targetStep === 1) {
+      if (!formData.shopName.trim()) nextErr.shopName = 'Store name is required.';
+      if (!formData.ownerName.trim()) nextErr.ownerName = 'Owner name is required.';
+      if (formData.phone.replace(/\D/g, '').length !== 10) nextErr.phone = 'Enter valid 10-digit WhatsApp number.';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) nextErr.email = 'Enter valid business email.';
+      if (!formData.address.trim()) nextErr.address = 'Store address is required.';
+      if (formData.pincode.replace(/\D/g, '').length !== 6) nextErr.pincode = 'Enter 6-digit PIN code.';
     }
-  };
-
-  const handleNextStep = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-
-    if (currentStep === 1) {
-      if (!formData.shopName || !formData.ownerName || !formData.phone || !formData.email || !formData.address) {
-        setErrorMsg('Please complete all basic store and contact information.');
-        return;
-      }
-      if (!isPhoneValid) {
-        setErrorMsg('Primary Mobile must be a valid 10-digit number (e.g. 9845612300).');
-        return;
-      }
-      if (!isPincodeValid) {
-        setErrorMsg('Please enter a valid 6-digit postal PIN code.');
-        return;
-      }
-      setCurrentStep(2);
-    } else if (currentStep === 2) {
-      if (!formData.fssaiNumber || !formData.tradeLicenseNumber || !formData.panNumber) {
-        setErrorMsg('FSSAI Registration, Trade License, and PAN Number are mandatory.');
-        return;
-      }
-      if (!isFssaiValid) {
-        setErrorMsg(`FSSAI License Number must be a valid 14-digit number (currently ${cleanFssai.length} digits).`);
-        return;
-      }
-      if (!isPanValid) {
-        setErrorMsg('PAN Number must be a valid 10-character code (e.g. ABCDE1234F).');
-        return;
-      }
+    if (targetStep === 2) {
+      if (!formData.tradeLicenseNumber.trim()) nextErr.tradeLicenseNumber = 'Shop Act or Udyam Registration is required.';
+    }
+    if (targetStep === 3) {
+      if (!formData.bankName.trim()) nextErr.bankName = 'Account holder / bank name required.';
+      if (formData.bankAccountNumber.trim().length < 9) nextErr.bankAccountNumber = 'Enter valid account number.';
       if (
-        docUploads.fssaiCertUrl?.uploading ||
-        docUploads.tradeLicenseUrl?.uploading ||
-        docUploads.panCardUrl?.uploading ||
-        docUploads.storePhotoUrl?.uploading
+        formData.bankAccountNumber.trim() !== formData.confirmBankAccountNumber.trim() ||
+        !formData.confirmBankAccountNumber.trim()
       ) {
-        setErrorMsg('Please wait for all verification documents and photos to finish uploading.');
-        return;
+        nextErr.confirmBankAccountNumber = 'Account numbers must match.';
       }
-      if (
-        !formData.documents.fssaiCertUrl ||
-        !formData.documents.tradeLicenseUrl ||
-        !formData.documents.panCardUrl ||
-        !formData.documents.storePhotoUrl
-      ) {
-        setErrorMsg('Please upload all 4 required images/copies: FSSAI License, Trade License, PAN Card, and Storefront Photo.');
-        return;
-      }
-      setCurrentStep(3);
-    } else if (currentStep === 3) {
-      if (!formData.bankAccountNumber || !formData.ifscCode || !formData.bankName) {
-        setErrorMsg('Bank Name, Account Number, and IFSC are required for automated daily payouts.');
-        return;
-      }
-      if (!isIfscValid) {
-        setErrorMsg('Please enter a valid 11-character IFSC code (e.g. SBIN0000167).');
-        return;
-      }
-      setCurrentStep(4);
+      if (formData.ifscCode.trim().length !== 11) nextErr.ifscCode = 'Enter 11-character IFSC code.';
     }
+    setErrors(nextErr);
+    if (Object.keys(nextErr).length > 0) {
+      showToast('Please complete the highlighted fields.', 'error');
+      return false;
+    }
+    return true;
+  };
+
+  const goStep = (nextStep: number, dir: 'next' | 'prev') => {
+    setSlideDir(dir);
+    setStep(nextStep);
   };
 
   const handleSendEmailOtp = async () => {
     setEmailOtpSending(true);
-    setEmailOtpError('');
-    setEmailOtpInfo('');
-
     try {
       const res = await fetch('/api/v1/shop/verify-email', {
         method: 'POST',
@@ -324,30 +226,25 @@ export default function ShopRegistrationPage() {
       });
       const data = await res.json();
       setEmailOtpSending(false);
-
       if (res.ok && data.success) {
         setEmailOtpSent(true);
-        setEmailOtpInput('');
-        setEmailOtpSecondsLeft(Number(data.resendInSeconds) || 15);
-        setEmailOtpInfo(`A 6-digit OTP has been sent to ${formData.email}.`);
+        setEmailOtpSeconds(30);
+        showToast(`Verification OTP sent to ${formData.email}`, 'info');
       } else {
-        setEmailOtpError(data.message || 'Failed to send OTP. Please try again.');
+        showToast(data.message || 'Failed to send email OTP.', 'error');
       }
-    } catch (err: any) {
+    } catch {
       setEmailOtpSending(false);
-      setEmailOtpError(err.message || 'Failed to reach verification server.');
+      showToast('Failed to send email OTP.', 'error');
     }
   };
 
   const handleVerifyEmailOtp = async () => {
     if (!emailOtpInput.trim()) {
-      setEmailOtpError('Please enter the 6-digit OTP sent to your email.');
+      showToast('Enter the email OTP code.', 'error');
       return;
     }
-
     setEmailOtpVerifying(true);
-    setEmailOtpError('');
-
     try {
       const res = await fetch('/api/v1/shop/verify-email', {
         method: 'POST',
@@ -356,1139 +253,792 @@ export default function ShopRegistrationPage() {
       });
       const data = await res.json();
       setEmailOtpVerifying(false);
-
       if (res.ok && data.success && data.emailVerificationToken) {
         setEmailVerified(true);
-        setEmailOtpSecondsLeft(0);
         setEmailVerificationToken(data.emailVerificationToken);
-        setEmailOtpInfo('Email verified! You can now submit your application.');
+        showToast('Business email verified!', 'success');
       } else {
-        setEmailOtpError(data.message || 'Invalid OTP code. Please try again.');
+        showToast(data.message || 'Invalid email OTP.', 'error');
       }
-    } catch (err: any) {
+    } catch {
       setEmailOtpVerifying(false);
-      setEmailOtpError(err.message || 'Failed to verify OTP.');
+      showToast('Verification failed.', 'error');
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!emailVerified || !emailVerificationToken) {
-      setErrorMsg('Please verify your email address with OTP before submitting.');
+  const handleSubmitApplication = async () => {
+    if (!formData.slaAgreed) {
+      setErrors({ sla: 'Please accept the Partner Terms to submit.' });
+      showToast('Please accept the Partner Terms.', 'error');
       return;
     }
-    setSubmitting(true);
-    setErrorMsg('');
+    if (!emailVerified || !emailVerificationToken) {
+      showToast('Please verify your business email with OTP below before submitting.', 'error');
+      return;
+    }
 
+    setSubmitting(true);
     try {
       const res = await fetch('/api/v1/shop/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, emailVerificationToken }),
+        body: JSON.stringify({
+          ...formData,
+          yearsInBusiness: 3,
+          emailVerificationToken,
+        }),
       });
-
       const data = await res.json();
       setSubmitting(false);
 
-      if (data.success) {
-        setSubmittedApp(data.application);
-        setShowApprovalPopup(true);
-        // Save local backup copy for seamless instant visibility across tabs
-        if (typeof window !== 'undefined') {
-          try {
-            const existing = JSON.parse(localStorage.getItem('mymbmart_pending_merchant_apps') || '[]');
-            existing.unshift(data.application);
-            localStorage.setItem('mymbmart_pending_merchant_apps', JSON.stringify(existing.slice(0, 20)));
-          } catch {}
-        }
+      if (res.ok && data.success) {
+        const appId = data.application?.applicationNumber || `MBM-PARTNER-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+        setSubmittedAppId(appId);
+        fireConfetti();
+        showToast('Partner Application submitted! Fast-track KYC started.', 'success');
       } else {
-        setErrorMsg(data.message || 'Submission failed.');
+        showToast(data.message || 'Failed to submit partner application.', 'error');
       }
-    } catch (err: any) {
+    } catch {
       setSubmitting(false);
-      setErrorMsg(err.message || 'Error communicating with onboarding server.');
+      showToast('Submission failed. Please try again.', 'error');
     }
   };
 
+  const bankMatched =
+    formData.confirmBankAccountNumber.length > 0 &&
+    formData.bankAccountNumber === formData.confirmBankAccountNumber;
+
+  const ifscPrefix = formData.ifscCode.slice(0, 4);
+  const ifscBankName = BANK_MAP[ifscPrefix] || (ifscPrefix.length === 4 ? `${ifscPrefix} Commercial Bank` : '');
+
+  const maskAcc = (v: string) => (v ? `••••••${v.slice(-4)}` : '—');
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between text-[#0F172A] w-[100vw] max-w-[100vw] overflow-x-hidden">
-      {/* Top Header with Only Website Logo */}
-      <header className="w-[100vw] max-w-[100vw] bg-white border-b-[1px] border-slate-200 px-[4%] py-[0.75rem] sm:py-[1.25rem] flex items-center justify-between">
-        <Link href="/" className="flex items-center">
-          <div className="relative w-[10.5rem] sm:w-[14.5rem] md:w-[18rem] lg:w-[22rem] h-[3rem] sm:h-[4rem]">
-            <Image
-              src="/images/LOgo.jpeg"
-              alt="MegaBachatMart"
-              fill
-              priority
-              className="object-contain object-left group-hover:scale-105 transition-transform"
-            />
-          </div>
-        </Link>
-
-        <div className="flex items-center space-x-[0.75rem] sm:space-x-[1rem]">
-          <Link
-            href="/shop/login"
-            className="text-[0.75rem] font-bold text-emerald-800 hover:text-emerald-950 transition"
-          >
-            Already a Partner? Sign In →
-          </Link>
-          <Link
-            href="/"
-            className="text-[0.75rem] font-semibold text-slate-500 hover:text-[#064E3B] transition hidden sm:inline-block"
-          >
-            ← Back to Store
-          </Link>
-        </div>
-      </header>
-
-      <main className="w-[100vw] max-w-[100vw] flex-1 py-[2rem] sm:py-[3.5rem] px-[4%] sm:px-[5%]">
-        <div className="w-[100%] max-w-[48rem] mx-auto space-y-[1.5rem] sm:space-y-[2rem]">
-          
-          {/* Header Banner */}
-          <div className="text-center space-y-[0.75rem]">
-            <div className="inline-flex items-center space-x-[0.5rem] bg-emerald-100 text-[#064E3B] px-[0.875rem] py-[0.375rem] rounded-full text-[0.75rem] font-black border-[1px] border-emerald-300">
-              <Store className="w-[1rem] h-[1rem] text-emerald-700" />
-              <span>MegaBachatMart Merchant & Shop Partner Program</span>
+    <section className="space-y-6">
+      <InteractiveGlassCard className="rounded-3xl p-5 sm:p-8 lg:p-10">
+        {submittedAppId ? (
+          <div className="text-center max-w-2xl mx-auto py-4 space-y-6 stagger-animate">
+            <AnimatedSvgCheckmark />
+            <div>
+              <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 dark:text-emerald-400 text-emerald-800 border border-emerald-600/30 mb-2">
+                Application Submitted
+              </span>
+              <h1 className="font-display text-2xl sm:text-3xl font-extrabold dark:text-white text-slate-900">
+                Welcome to MegaBachatMart!
+              </h1>
+              <p className="text-xs sm:text-sm dark:text-slate-400 text-slate-600 mt-1">
+                Your KYC is queued for fast-track approval.
+              </p>
             </div>
-            <h1 className="text-[1.75rem] sm:text-[2.25rem] font-black text-[#0F172A] tracking-tight leading-tight">
-              Grow Your Shop with Hyperlocal Orders
-            </h1>
-            <p className="text-[0.875rem] text-slate-600 max-w-[36rem] mx-auto leading-relaxed">
-              Join Ranchi’s leading zero-commission hyperlocal grocery network. Complete your digital KYC below to receive your Store ID and start listing products.
-            </p>
+
+            <div className="inline-flex flex-wrap items-center justify-center gap-3 px-5 py-3 rounded-2xl dark:bg-white/[0.05] bg-[#f5f2ea]/90 border dark:border-white/15 border-stone-900/15">
+              <span className="text-xs dark:text-slate-400 text-slate-600">Application ID:</span>
+              <span className="font-display font-extrabold text-sm sm:text-base tracking-wider dark:text-emerald-400 text-emerald-700">
+                {submittedAppId}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(submittedAppId);
+                  setCopiedId(true);
+                  showToast(`Copied ${submittedAppId} to clipboard!`, 'info');
+                  setTimeout(() => setCopiedId(false), 2200);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  copiedId
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-emerald-500/20 dark:text-emerald-400 text-emerald-800 hover:bg-emerald-600 hover:text-white'
+                }`}
+              >
+                {copiedId ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedId ? 'Copied!' : 'Copy ID'}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSubmittedAppId(null);
+                  setStep(1);
+                }}
+                className="w-full sm:w-auto px-5 py-3 rounded-xl text-xs font-bold dark:bg-white/5 bg-stone-900/[0.06] border dark:border-white/10 border-stone-900/10 hover:bg-stone-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                Submit Another Store
+              </button>
+              <Link
+                href="/shop/login"
+                className="vision-btn-primary w-full sm:w-auto px-6 py-3 rounded-xl text-xs sm:text-sm font-bold text-white flex items-center justify-center gap-2"
+              >
+                Go to Partner Login <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
-
-          {/* Success Screen after submission */}
-          {submittedApp ? (
-            <div className="w-[100%] bg-white rounded-[1.5rem] p-[1.5rem] sm:p-[2.5rem] border-[1px] border-emerald-200 shadow-xl text-center space-y-[1.5rem] animate-in fade-in zoom-in duration-200">
-              <div className="w-[4rem] h-[4rem] rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-[2.5rem] h-[2.5rem]" />
+        ) : (
+          <>
+            {/* Wizard Header */}
+            <div className="mb-8">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
+                <div>
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold dark:text-white text-slate-900">
+                    Partner Onboarding Wizard
+                  </h1>
+                  <p className="text-xs sm:text-sm dark:text-slate-400 text-slate-600 mt-0.5">
+                    Launch your zero-commission storefront in 4 quick steps.
+                  </p>
+                </div>
+                <span className="self-start sm:self-auto text-xs font-bold px-3.5 py-1.5 rounded-full bg-emerald-500/15 dark:text-emerald-400 text-emerald-800 border border-emerald-600/25">
+                  Step {step} of 4
+                </span>
               </div>
 
-              <div className="space-y-[0.5rem]">
-                <h2 className="text-[1.5rem] font-black text-[#0F172A]">Application Submitted Successfully!</h2>
-                <p className="text-[0.875rem] text-slate-600">
-                  Your store registration has been received at the Ranchi Central Onboarding Desk.
-                </p>
-              </div>
-
-              {/* Reference Badge */}
-              <div className="w-[100%] max-w-[28rem] bg-slate-50 border-[1px] border-slate-200 rounded-[1rem] p-[1rem] mx-auto text-left space-y-[0.5rem]">
-                <div className="text-[0.75rem] text-slate-500 font-bold uppercase tracking-wider">Application Reference</div>
-                <div className="font-mono text-[1.25rem] font-black text-[#064E3B]">{submittedApp.applicationNumber}</div>
-                <div className="text-[0.75rem] text-slate-700">
-                  <strong>Store:</strong> {submittedApp.shopName} ({submittedApp.pincode})<br />
-                  <strong>Proprietor:</strong> {submittedApp.ownerName}
+              <div className="relative mb-5">
+                <div className="h-1.5 w-full rounded-full dark:bg-white/10 bg-stone-900/10 overflow-hidden">
+                  <div
+                    style={{ width: `${step * 25}%` }}
+                    className="h-full bg-gradient-to-r from-emerald-500 via-lime-400 to-emerald-400 rounded-full transition-all duration-500 ease-out"
+                  />
                 </div>
               </div>
 
-              {/* Workflow Next Steps Box */}
-              <div className="w-[100%] max-w-[32rem] bg-emerald-50/70 border-[1px] border-emerald-200 rounded-[1rem] p-[1.25rem] mx-auto text-left space-y-[0.75rem]">
-                <h4 className="font-extrabold text-[0.75rem] text-[#064E3B] uppercase tracking-wider flex items-center space-x-[0.375rem]">
-                  <Sparkles className="w-[1rem] h-[1rem] text-emerald-600" />
-                  <span>What Happens Next?</span>
-                </h4>
-                <ol className="text-[0.75rem] text-slate-700 space-y-[0.5rem] list-decimal list-inside leading-relaxed">
-                  <li>Our verification desk reviews your FSSAI license and premises within 2-4 hours.</li>
-                  <li>Upon approval, a unique <strong>Store ID & Secure Password</strong> is generated.</li>
-                  <li>Your credentials will be dispatched directly to your <strong>WhatsApp (+91 {submittedApp.phone})</strong> and <strong>Email ({submittedApp.email})</strong>.</li>
-                  <li>Sign in at the Merchant Portal, download our CSV template, and upload your inventory to go live!</li>
-                </ol>
-              </div>
-
-              <div className="pt-[0.5rem] flex flex-col sm:flex-row items-center justify-center gap-[0.75rem] w-[100%]">
-                <Link
-                  href="/shop/login"
-                  className="w-[100%] sm:w-auto bg-[#064E3B] hover:bg-emerald-950 text-white font-extrabold px-[1.5rem] py-[0.75rem] rounded-[1rem] text-[0.75rem] shadow-md transition text-center"
-                >
-                  Go to Merchant Portal Login
-                </Link>
-                <Link
-                  href="/shop"
-                  className="w-[100%] sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-[1.5rem] py-[0.75rem] rounded-[1rem] text-[0.75rem] transition text-center"
-                >
-                  Explore Customer Storefront
-                </Link>
-              </div>
-            </div>
-          ) : (
-            
-            /* Multi-step Application Form Card */
-            <div className="w-[100%] bg-white rounded-[1.5rem] border-[1px] border-slate-200 shadow-xl overflow-hidden">
-              
-              {/* Stepper Progress Bar */}
-              <div className="w-[100%] bg-slate-50 border-b-[1px] border-slate-200 p-[0.75rem] sm:p-[1.25rem] flex items-center justify-between text-[0.75rem] font-bold">
+              <div className="grid grid-cols-4 gap-2 sm:gap-4">
                 {[
-                  { step: 1, label: 'Store Info' },
-                  { step: 2, label: 'Licenses & KYC' },
-                  { step: 3, label: 'Bank Payouts' },
-                  { step: 4, label: 'Review & Submit' }
-                ].map((s) => (
-                  <button
-                    key={s.step}
-                    type="button"
-                    onClick={() => {
-                      if (s.step < currentStep) {
-                        setErrorMsg('');
-                        setCurrentStep(s.step);
-                      }
-                    }}
-                    disabled={s.step > currentStep}
-                    className={`flex items-center space-x-[0.375rem] sm:space-x-[0.5rem] text-left transition ${
-                      s.step < currentStep ? 'cursor-pointer hover:opacity-80' : 'cursor-default'
-                    }`}
-                  >
-                    <div 
-                      className={`w-[1.75rem] h-[1.75rem] sm:w-[2rem] sm:h-[2rem] rounded-full flex items-center justify-center text-[0.75rem] font-black transition shrink-0 ${
-                        currentStep === s.step
-                          ? 'bg-[#064E3B] text-white ring-2 ring-emerald-300'
-                          : currentStep > s.step
-                          ? 'bg-emerald-500 text-white'
-                          : 'bg-slate-200 text-slate-600'
-                      }`}
+                  { num: 1, label: 'Store Info' },
+                  { num: 2, label: 'Licenses & KYC' },
+                  { num: 3, label: 'Bank Payouts' },
+                  { num: 4, label: 'Review' },
+                ].map((s) => {
+                  const completed = s.num < step;
+                  const active = s.num === step;
+                  return (
+                    <button
+                      key={s.num}
+                      type="button"
+                      onClick={() => {
+                        if (s.num < step) goStep(s.num, 'prev');
+                        else if (s.num === step + 1 && validateStep(step)) goStep(s.num, 'next');
+                      }}
+                      className="text-left flex items-center gap-2 cursor-pointer"
                     >
-                      {currentStep > s.step ? '✓' : s.step}
-                    </div>
-                    <span className={`text-[0.6875rem] sm:text-[0.75rem] ${currentStep === s.step ? 'inline font-black text-slate-900' : 'hidden md:inline text-slate-600'}`}>{s.label}</span>
-                  </button>
-                ))}
+                      <span
+                        className={`relative w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center shrink-0 ${
+                          completed || active
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'dark:bg-white/10 bg-stone-900/10 dark:text-slate-400 text-slate-600'
+                        }`}
+                      >
+                        {active && (
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-55" />
+                        )}
+                        <span className="relative">{completed ? '✓' : s.num}</span>
+                      </span>
+                      <span
+                        className={`text-[11px] sm:text-xs truncate ${
+                          active
+                            ? 'font-bold dark:text-white text-slate-900'
+                            : completed
+                            ? 'font-bold dark:text-emerald-400 text-emerald-700'
+                            : 'font-semibold dark:text-slate-400 text-slate-600'
+                        }`}
+                      >
+                        {s.label}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
+            </div>
 
-              {errorMsg && (
-                <div className="m-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center space-x-2">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              {/* STEP 1: STORE & OWNER DETAILS */}
-              {currentStep === 1 && (
-                <form onSubmit={handleNextStep} className="p-6 sm:p-8 space-y-5">
-                  <div className="border-b border-slate-100 pb-3">
-                    <h3 className="text-base font-black text-slate-900">Step 1: Store & Proprietor Information</h3>
-                    <p className="text-xs text-slate-500">Provide the commercial and contact details of your retail store.</p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (step < 4 && validateStep(step)) goStep(step + 1, 'next');
+              }}
+              noValidate
+            >
+              {/* STEP 1: Store Info */}
+              {step === 1 && (
+                <div className={`space-y-6 ${slideDir === 'prev' ? 'anim-slide-prev' : 'anim-slide-next'}`}>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider dark:text-emerald-400 text-emerald-800 mb-3">
+                      Select Partner Category *
+                    </label>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                      {PARTNER_CATEGORIES.map((cat) => {
+                        const Icon = cat.icon;
+                        const selected = selectedCategoryLabel === cat.label;
+                        return (
+                          <button
+                            key={cat.label}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCategoryLabel(cat.label);
+                              setFormData((p) => ({ ...p, businessType: cat.value }));
+                            }}
+                            className={`partner-card text-left p-3.5 rounded-2xl dark:bg-white/[0.04] bg-[#f5f2ea]/85 border dark:border-white/10 border-stone-900/10 cursor-pointer ${
+                              selected ? 'selected' : ''
+                            }`}
+                          >
+                            <span className="check-badge absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center">
+                              <Check className="w-3 h-3 stroke-[3]" />
+                            </span>
+                            <div className={`w-8 h-8 rounded-xl ${cat.bg} flex items-center justify-center mb-2`}>
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <p className="text-xs font-bold dark:text-white text-slate-900">{cat.label}</p>
+                            <p className="text-[11px] dark:text-slate-400 text-slate-600">{cat.sub}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Store / Shop Name * {isBranchMode && <span className="text-[10px] text-emerald-700 font-semibold">(Same partner brand)</span>}
+                      <label htmlFor="p-store-name" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        Store / Shop Name *
                       </label>
                       <input
+                        id="p-store-name"
                         type="text"
-                        name="shopName"
-                        required
-                        readOnly={isBranchMode}
-                        placeholder="e.g. Gupta Daily Grocery & General Store"
                         value={formData.shopName}
-                        onChange={handleChange}
-                        className={`w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none ${isBranchMode ? 'bg-slate-100 font-bold text-slate-700' : ''}`}
+                        onChange={(e) => setFormData((p) => ({ ...p, shopName: e.target.value }))}
+                        placeholder="e.g. Bharat Fresh Mart"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm ${errors.shopName ? 'input-error' : ''}`}
                       />
+                      {errors.shopName && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.shopName}</p>}
                     </div>
-
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Owner / Proprietor Name *</label>
+                      <label htmlFor="p-owner-name" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        Owner / Proprietor Name *
+                      </label>
                       <input
+                        id="p-owner-name"
                         type="text"
-                        name="ownerName"
-                        required
-                        placeholder="e.g. Rajesh Kumar Gupta"
                         value={formData.ownerName}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        onChange={(e) => setFormData((p) => ({ ...p, ownerName: e.target.value }))}
+                        placeholder="e.g. Priya Verma"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm ${errors.ownerName ? 'input-error' : ''}`}
                       />
+                      {errors.ownerName && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.ownerName}</p>}
                     </div>
-
                     <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block font-bold text-slate-700">Primary Mobile / WhatsApp *</label>
-                        {formData.phone && (
-                          <span className={`text-[10px] font-extrabold ${isPhoneValid ? 'text-emerald-700' : 'text-amber-700'}`}>
-                            {cleanPhone.length}/10 digits
-                          </span>
-                        )}
+                      <label htmlFor="p-mobile" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        Primary Mobile / WhatsApp *
+                      </label>
+                      <div className="relative flex items-center">
+                        <span className="absolute left-3.5 text-xs font-bold dark:text-emerald-400 text-emerald-700 border-r dark:border-white/15 border-stone-900/15 pr-2.5">
+                          +91
+                        </span>
+                        <input
+                          id="p-mobile"
+                          type="tel"
+                          maxLength={10}
+                          value={formData.phone}
+                          onChange={(e) => setFormData((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                          placeholder="9876543210"
+                          className={`glass-input w-full pl-14 pr-4 py-3 rounded-xl text-sm ${errors.phone ? 'input-error' : ''}`}
+                        />
                       </div>
-                      <input
-                        type="tel"
-                        name="phone"
-                        required
-                        maxLength={10}
-                        placeholder="10-digit mobile number"
-                        value={formData.phone}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, '').slice(0, 10);
-                          setFormData(prev => ({ ...prev, phone: val }));
-                        }}
-                        className={`w-full px-3.5 py-2.5 rounded-xl border outline-none font-mono ${
-                          formData.phone
-                            ? isPhoneValid
-                              ? 'border-emerald-500 bg-emerald-50/20 focus:ring-2 focus:ring-emerald-500'
-                              : 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-400'
-                            : 'border-slate-200 focus:ring-2 focus:ring-emerald-500'
-                        }`}
-                      />
-                      {formData.phone && !isPhoneValid ? (
-                        <p className="text-[11px] text-rose-600 font-bold mt-1">Must be exactly 10 digits.</p>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 block mt-1">Credentials will be sent to this WhatsApp number.</span>
-                      )}
+                      {errors.phone && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.phone}</p>}
                     </div>
-
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Email Address *</label>
+                      <label htmlFor="p-email" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        Business Email *
+                      </label>
                       <input
+                        id="p-email"
                         type="email"
-                        name="email"
-                        required
-                        placeholder="merchant@example.com"
                         value={formData.email}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none"
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block font-bold text-slate-700 mb-1">Shop Address (Street, Landmark) *</label>
-                      <input
-                        type="text"
-                        name="address"
-                        required
-                        placeholder="e.g. Shop #14, Main Road, Near Overbridge, Hindpiri"
-                        value={formData.address}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">City / District</label>
-                      <input
-                        type="text"
-                        name="city"
-                        value={formData.city}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none bg-slate-50"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block font-bold text-slate-700">PIN Code *</label>
-                        {formData.pincode && (
-                          <span className={`text-[10px] font-extrabold ${isPincodeValid ? 'text-emerald-700' : 'text-amber-700'}`}>
-                            {cleanPincode.length}/6 digits
-                          </span>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        name="pincode"
-                        required
-                        maxLength={6}
-                        placeholder="834001"
-                        value={formData.pincode}
                         onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                          setFormData(prev => ({ ...prev, pincode: val }));
+                          setFormData((p) => ({ ...p, email: e.target.value }));
+                          setEmailVerified(false);
+                          setEmailVerificationToken('');
                         }}
-                        className={`w-full px-3.5 py-2.5 rounded-xl border outline-none font-mono ${
-                          formData.pincode
-                            ? isPincodeValid
-                              ? 'border-emerald-500 bg-emerald-50/20 focus:ring-2 focus:ring-emerald-500'
-                              : 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-400'
-                            : 'border-slate-200 focus:ring-2 focus:ring-emerald-500'
-                        }`}
+                        placeholder="store@example.com"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm ${errors.email ? 'input-error' : ''}`}
                       />
-                      {formData.pincode && !isPincodeValid && (
-                        <p className="text-[11px] text-rose-600 font-bold mt-1">Must be a 6-digit PIN code.</p>
-                      )}
+                      {errors.email && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.email}</p>}
                     </div>
+                  </div>
 
+                  <div>
+                    <label htmlFor="p-address" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                      Full Store Address *
+                    </label>
+                    <input
+                      id="p-address"
+                      type="text"
+                      value={formData.address}
+                      onChange={(e) => setFormData((p) => ({ ...p, address: e.target.value }))}
+                      placeholder="Shop No. 14, Main Market Road, Near City Center"
+                      className={`glass-input w-full px-4 py-3 rounded-xl text-sm ${errors.address ? 'input-error' : ''}`}
+                    />
+                    {errors.address && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.address}</p>}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">Store Category / Type</label>
+                      <label htmlFor="p-city" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        City / District *
+                      </label>
+                      <input
+                        id="p-city"
+                        type="text"
+                        value={formData.city}
+                        onChange={(e) => setFormData((p) => ({ ...p, city: e.target.value }))}
+                        className="glass-input w-full px-4 py-3 rounded-xl text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="p-pin" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        6-Digit PIN Code *
+                      </label>
+                      <input
+                        id="p-pin"
+                        type="text"
+                        maxLength={6}
+                        value={formData.pincode}
+                        onChange={(e) => setFormData((p) => ({ ...p, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                        placeholder="834001"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm tracking-widest ${errors.pincode ? 'input-error' : ''}`}
+                      />
+                      {errors.pincode && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.pincode}</p>}
+                    </div>
+                    <div>
+                      <label htmlFor="p-years" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        Years in Operation
+                      </label>
                       <select
-                        name="businessType"
-                        value={formData.businessType}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none"
+                        id="p-years"
+                        value={formData.yearsInBusiness}
+                        onChange={(e) => setFormData((p) => ({ ...p, yearsInBusiness: e.target.value }))}
+                        className="glass-input w-full px-4 py-3 rounded-xl text-sm"
                       >
-                        <option value="KIRANA_GENERAL">Daily Grocery & Retail Store</option>
-                        <option value="SUPERMARKET">Supermarket / Provision Store</option>
-                        <option value="ORGANIC_PRODUCE">Farm Fresh & Smallholder Farmer</option>
-                        <option value="SHG_COOPERATIVE">SHG Women Cooperative & Cottage Industry</option>
-                        <option value="HOME_KITCHEN">Home Kitchen / Ghost Kitchen / Tiffin Center</option>
-                        <option value="DAIRY_SWEETS">Dairy, Milk & Bakery Products</option>
+                        <option value="Less than 1 year" className="dark:bg-slate-900 bg-[#f4f1ea]">Less than 1 year</option>
+                        <option value="1–3 years" className="dark:bg-slate-900 bg-[#f4f1ea]">1–3 years</option>
+                        <option value="3–5 years" className="dark:bg-slate-900 bg-[#f4f1ea]">3–5 years</option>
+                        <option value="5+ years" className="dark:bg-slate-900 bg-[#f4f1ea]">5+ years</option>
                       </select>
                     </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">Years in Operation</label>
-                      <input
-                        type="number"
-                        name="yearsInBusiness"
-                        min="1"
-                        value={formData.yearsInBusiness}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-100 flex justify-end">
-                    <button
-                      type="submit"
-                      className="bg-[#064E3B] hover:bg-emerald-950 text-white font-extrabold px-6 py-3 rounded-2xl text-xs shadow-md transition flex items-center space-x-1.5 cursor-pointer"
-                    >
-                      <span>Continue to Statutory Licenses</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* STEP 2: LICENSES & KYC */}
-              {currentStep === 2 && (
-                <form onSubmit={handleNextStep} className="p-6 sm:p-8 space-y-5">
-                  <div className="border-b border-slate-100 pb-3">
-                    <h3 className="text-base font-black text-slate-900">Step 2: Statutory Licenses & KYC Verification</h3>
-                    <p className="text-xs text-slate-500">Provide legal identification numbers and upload all required verification documents.</p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block font-bold text-slate-700">
-                          FSSAI License / Registration No *
-                        </label>
-                        {formData.fssaiNumber && (
-                          <span className={`text-[10px] font-extrabold ${isFssaiValid ? 'text-emerald-700' : 'text-amber-700'}`}>
-                            {cleanFssai.length}/14 digits
-                          </span>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        name="fssaiNumber"
-                        required
-                        maxLength={14}
-                        placeholder="14-digit FSSAI Number"
-                        value={formData.fssaiNumber}
-                        onChange={(e) => {
-                          const val = e.target.value.replace(/\D/g, '').slice(0, 14);
-                          setFormData(prev => ({ ...prev, fssaiNumber: val }));
-                        }}
-                        className={`w-full px-3.5 py-2.5 rounded-xl border outline-none font-mono ${
-                          formData.fssaiNumber
-                            ? isFssaiValid
-                              ? 'border-emerald-500 bg-emerald-50/20 focus:ring-2 focus:ring-emerald-500'
-                              : 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-400'
-                            : 'border-slate-200 focus:ring-2 focus:ring-emerald-500'
-                        }`}
-                      />
-                      {formData.fssaiNumber && !isFssaiValid ? (
-                        <p className="text-[11px] text-rose-600 font-bold mt-1 flex items-center space-x-1">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>FSSAI License Number must be a valid 14-digit number (needs {14 - cleanFssai.length} more digit{14 - cleanFssai.length === 1 ? '' : 's'}).</span>
-                        </p>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 block mt-1">
-                          Required 14-digit number for food and grocery delivery.
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Municipal Trade License No *
-                      </label>
-                      <input
-                        type="text"
-                        name="tradeLicenseNumber"
-                        required
-                        placeholder="e.g. RMC/TL/2025/1042"
-                        value={formData.tradeLicenseNumber}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block font-bold text-slate-700">
-                          Proprietor / Firm PAN *
-                        </label>
-                        {formData.panNumber && (
-                          <span className={`text-[10px] font-extrabold ${isPanValid ? 'text-emerald-700' : 'text-amber-700'}`}>
-                            {cleanPan.length} chars (PAN)
-                          </span>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        name="panNumber"
-                        required
-                        maxLength={10}
-                        placeholder="ABCDE1234F"
-                        value={formData.panNumber}
-                        onChange={(e) => {
-                          const val = e.target.value.toUpperCase().slice(0, 10);
-                          setFormData(prev => ({ ...prev, panNumber: val }));
-                        }}
-                        className={`w-full px-3.5 py-2.5 rounded-xl border outline-none uppercase font-mono ${
-                          formData.panNumber
-                            ? isPanValid
-                              ? 'border-emerald-500 bg-emerald-50/20 focus:ring-2 focus:ring-emerald-500'
-                              : 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-400'
-                            : 'border-slate-200 focus:ring-2 focus:ring-emerald-500'
-                        }`}
-                      />
-                      {formData.panNumber && !isPanValid ? (
-                        <p className="text-[11px] text-rose-600 font-bold mt-1 flex items-center space-x-1">
-                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                          <span>Format must be 5 letters, 4 digits, 1 letter (e.g. ABCDE1234F).</span>
-                        </p>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 block mt-1">
-                          10-character alphanumeric PAN.
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">GSTIN (Optional)</label>
-                      <input
-                        type="text"
-                        name="gstin"
-                        placeholder="20XXXXXXXXXX1ZX"
-                        value={formData.gstin}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none uppercase font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Document Upload Section */}
-                  <div className="space-y-4 pt-2">
-                    <div className="border-t border-slate-100 pt-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center space-x-1.5">
-                            <FileUp className="w-4 h-4 text-emerald-600" />
-                            <span>Upload Verification Documents & Storefront Photo</span>
-                          </h4>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
-                            Attach clear photos or PDF copies of your licenses and store premises for 2-hour onboarding approval.
-                          </p>
-                        </div>
-                        <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full border border-emerald-200 hidden sm:inline-block">
-                          JPG, PNG, PDF up to 10MB
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      {/* 1. FSSAI License */}
-                      <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs text-slate-800 flex items-center space-x-1.5">
-                            <FileText className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>
-                              FSSAI License / Certificate
-                              <span className="text-rose-500 ml-0.5">*</span>
-                            </span>
-                          </span>
-                          {docUploads['fssaiCertUrl'] ? (
-                            <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full flex items-center space-x-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>Attached</span>
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                              Required *
-                            </span>
-                          )}
-                        </div>
-
-                        {docUploads['fssaiCertUrl'] ? (
-                          <div className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-50 p-2 flex items-center justify-between">
-                            <div className="flex items-center space-x-2.5 overflow-hidden">
-                              {docUploads['fssaiCertUrl'].isPdf ? (
-                                <div className="w-10 h-10 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-xs shrink-0">
-                                  PDF
-                                </div>
-                              ) : (
-                                <img
-                                  src={docUploads['fssaiCertUrl'].previewUrl}
-                                  alt="FSSAI"
-                                  className="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
-                                />
-                              )}
-                              <div className="truncate text-left">
-                                <p className="text-xs font-bold text-slate-800 truncate">
-                                  {docUploads['fssaiCertUrl'].fileName}
-                                </p>
-                                <p className="text-[10px] text-slate-400">
-                                  {docUploads['fssaiCertUrl'].uploading ? 'Uploading...' : 'Ready for admin verification'}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveDoc('fssaiCertUrl')}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                              title="Remove document"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <label className="block border-2 border-dashed border-slate-200 hover:border-emerald-500 rounded-xl p-3.5 text-center cursor-pointer transition bg-slate-50/50 hover:bg-emerald-50/30">
-                            <input
-                              type="file"
-                              accept="image/*,application/pdf"
-                              onChange={(e) => handleFileUpload(e, 'fssaiCertUrl')}
-                              className="hidden"
-                            />
-                            <Camera className="w-5 h-5 text-slate-400 mx-auto mb-1" />
-                            <span className="text-xs font-bold text-slate-700 block">Click to upload or take photo</span>
-                            <span className="text-[10px] text-slate-400">PDF, JPG, PNG up to 10MB</span>
-                          </label>
-                        )}
-                      </div>
-
-                      {/* 2. Municipal Trade License */}
-                      <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs text-slate-800 flex items-center space-x-1.5">
-                            <Building2 className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>
-                              Trade License Copy
-                              <span className="text-rose-500 ml-0.5">*</span>
-                            </span>
-                          </span>
-                          {docUploads['tradeLicenseUrl'] ? (
-                            <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full flex items-center space-x-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>Attached</span>
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                              Required *
-                            </span>
-                          )}
-                        </div>
-
-                        {docUploads['tradeLicenseUrl'] ? (
-                          <div className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-50 p-2 flex items-center justify-between">
-                            <div className="flex items-center space-x-2.5 overflow-hidden">
-                              {docUploads['tradeLicenseUrl'].isPdf ? (
-                                <div className="w-10 h-10 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-xs shrink-0">
-                                  PDF
-                                </div>
-                              ) : (
-                                <img
-                                  src={docUploads['tradeLicenseUrl'].previewUrl}
-                                  alt="Trade License"
-                                  className="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
-                                />
-                              )}
-                              <div className="truncate text-left">
-                                <p className="text-xs font-bold text-slate-800 truncate">
-                                  {docUploads['tradeLicenseUrl'].fileName}
-                                </p>
-                                <p className="text-[10px] text-slate-400">
-                                  {docUploads['tradeLicenseUrl'].uploading ? 'Uploading...' : 'Ready for admin verification'}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveDoc('tradeLicenseUrl')}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                              title="Remove document"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <label className="block border-2 border-dashed border-slate-200 hover:border-emerald-500 rounded-xl p-3.5 text-center cursor-pointer transition bg-slate-50/50 hover:bg-emerald-50/30">
-                            <input
-                              type="file"
-                              accept="image/*,application/pdf"
-                              onChange={(e) => handleFileUpload(e, 'tradeLicenseUrl')}
-                              className="hidden"
-                            />
-                            <Camera className="w-5 h-5 text-slate-400 mx-auto mb-1" />
-                            <span className="text-xs font-bold text-slate-700 block">Click to upload or take photo</span>
-                            <span className="text-[10px] text-slate-400">PDF, JPG, PNG up to 10MB</span>
-                          </label>
-                        )}
-                      </div>
-
-                      {/* 3. PAN Card */}
-                      <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs text-slate-800 flex items-center space-x-1.5">
-                            <CreditCard className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>
-                              Proprietor / Firm PAN Card
-                              <span className="text-rose-500 ml-0.5">*</span>
-                            </span>
-                          </span>
-                          {docUploads['panCardUrl'] ? (
-                            <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full flex items-center space-x-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>Attached</span>
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                              Required *
-                            </span>
-                          )}
-                        </div>
-
-                        {docUploads['panCardUrl'] ? (
-                          <div className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-50 p-2 flex items-center justify-between">
-                            <div className="flex items-center space-x-2.5 overflow-hidden">
-                              {docUploads['panCardUrl'].isPdf ? (
-                                <div className="w-10 h-10 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-xs shrink-0">
-                                  PDF
-                                </div>
-                              ) : (
-                                <img
-                                  src={docUploads['panCardUrl'].previewUrl}
-                                  alt="PAN Card"
-                                  className="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
-                                />
-                              )}
-                              <div className="truncate text-left">
-                                <p className="text-xs font-bold text-slate-800 truncate">
-                                  {docUploads['panCardUrl'].fileName}
-                                </p>
-                                <p className="text-[10px] text-slate-400">
-                                  {docUploads['panCardUrl'].uploading ? 'Uploading...' : 'Ready for admin verification'}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveDoc('panCardUrl')}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                              title="Remove document"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <label className="block border-2 border-dashed border-slate-200 hover:border-emerald-500 rounded-xl p-3.5 text-center cursor-pointer transition bg-slate-50/50 hover:bg-emerald-50/30">
-                            <input
-                              type="file"
-                              accept="image/*,application/pdf"
-                              onChange={(e) => handleFileUpload(e, 'panCardUrl')}
-                              className="hidden"
-                            />
-                            <Camera className="w-5 h-5 text-slate-400 mx-auto mb-1" />
-                            <span className="text-xs font-bold text-slate-700 block">Click to upload or take photo</span>
-                            <span className="text-[10px] text-slate-400">PDF, JPG, PNG up to 10MB</span>
-                          </label>
-                        )}
-                      </div>
-
-                      {/* 4. Storefront Photo */}
-                      <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-xs text-slate-800 flex items-center space-x-1.5">
-                            <Store className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>
-                              Storefront / Premises Photo
-                              <span className="text-rose-500 ml-0.5">*</span>
-                            </span>
-                          </span>
-                          {docUploads['storePhotoUrl'] ? (
-                            <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full flex items-center space-x-1">
-                              <CheckCircle2 className="w-3 h-3" />
-                              <span>Attached</span>
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full">
-                              Required *
-                            </span>
-                          )}
-                        </div>
-
-                        {docUploads['storePhotoUrl'] ? (
-                          <div className="relative rounded-xl border border-slate-200 overflow-hidden bg-slate-50 p-2 flex items-center justify-between">
-                            <div className="flex items-center space-x-2.5 overflow-hidden">
-                              <img
-                                src={docUploads['storePhotoUrl'].previewUrl}
-                                alt="Storefront"
-                                className="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
-                              />
-                              <div className="truncate text-left">
-                                <p className="text-xs font-bold text-slate-800 truncate">
-                                  {docUploads['storePhotoUrl'].fileName}
-                                </p>
-                                <p className="text-[10px] text-slate-400">
-                                  {docUploads['storePhotoUrl'].uploading ? 'Uploading...' : 'Ready for admin verification'}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveDoc('storePhotoUrl')}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                              title="Remove document"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        ) : (
-                          <label className="block border-2 border-dashed border-slate-200 hover:border-emerald-500 rounded-xl p-3.5 text-center cursor-pointer transition bg-slate-50/50 hover:bg-emerald-50/30">
-                            <input
-                              type="file"
-                              accept="image/*"
-                              onChange={(e) => handleFileUpload(e, 'storePhotoUrl')}
-                              className="hidden"
-                            />
-                            <Camera className="w-5 h-5 text-slate-400 mx-auto mb-1" />
-                            <span className="text-xs font-bold text-slate-700 block">Click to upload or take photo</span>
-                            <span className="text-[10px] text-slate-400">JPG, PNG, WEBP with storefront signboard</span>
-                          </label>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(1)}
-                      className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="submit"
-                      className="bg-[#064E3B] hover:bg-emerald-950 text-white font-extrabold px-6 py-3 rounded-2xl text-xs shadow-md transition flex items-center space-x-1.5 cursor-pointer"
-                    >
-                      <span>Continue to Banking Details</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* STEP 3: BANKING & PAYOUTS */}
-              {currentStep === 3 && (
-                <form onSubmit={handleNextStep} className="p-6 sm:p-8 space-y-5">
-                  <div className="border-b border-slate-100 pb-3">
-                    <h3 className="text-base font-black text-slate-900">Step 3: Settlement Bank Account</h3>
-                    <p className="text-xs text-slate-500">Where customer order earnings will be credited on a daily T+1 basis.</p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div className="sm:col-span-2">
-                      <label className="block font-bold text-slate-700 mb-1">Bank Name *</label>
-                      <input
-                        type="text"
-                        name="bankName"
-                        required
-                        placeholder="e.g. State Bank of India, Main Branch Ranchi"
-                        value={formData.bankName}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">Bank Account Number *</label>
-                      <input
-                        type="text"
-                        name="bankAccountNumber"
-                        required
-                        placeholder="Enter 9-18 digit account number"
-                        value={formData.bankAccountNumber}
-                        onChange={handleChange}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="block font-bold text-slate-700">IFSC Code *</label>
-                        {formData.ifscCode && (
-                          <span className={`text-[10px] font-extrabold ${isIfscValid ? 'text-emerald-700' : 'text-amber-700'}`}>
-                            {cleanIfsc.length}/11 chars
-                          </span>
-                        )}
-                      </div>
-                      <input
-                        type="text"
-                        name="ifscCode"
-                        required
-                        maxLength={11}
-                        placeholder="e.g. SBIN0000167"
-                        value={formData.ifscCode}
-                        onChange={(e) => {
-                          const val = e.target.value.toUpperCase().slice(0, 11);
-                          setFormData(prev => ({ ...prev, ifscCode: val }));
-                        }}
-                        className={`w-full px-3.5 py-2.5 rounded-xl border outline-none font-mono uppercase ${
-                          formData.ifscCode
-                            ? isIfscValid
-                              ? 'border-emerald-500 bg-emerald-50/20 focus:ring-2 focus:ring-emerald-500'
-                              : 'border-rose-400 bg-rose-50/20 focus:ring-2 focus:ring-rose-400'
-                            : 'border-slate-200 focus:ring-2 focus:ring-emerald-500'
-                        }`}
-                      />
-                      {formData.ifscCode && !isIfscValid ? (
-                        <p className="text-[11px] text-rose-600 font-bold mt-1">IFSC must be 11 characters (e.g. SBIN0000167).</p>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 block mt-1">11-character bank branch code.</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(2)}
-                      className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="submit"
-                      className="bg-[#064E3B] hover:bg-emerald-950 text-white font-extrabold px-6 py-3 rounded-2xl text-xs shadow-md transition flex items-center space-x-1.5 cursor-pointer"
-                    >
-                      <span>Review Application</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* STEP 4: REVIEW & FINAL SUBMISSION */}
-              {currentStep === 4 && (
-                <div className="p-6 sm:p-8 space-y-6 text-xs">
-                  <div className="border-b border-slate-100 pb-3">
-                    <h3 className="text-base font-black text-slate-900">Step 4: Review Details & Submit</h3>
-                    <p className="text-slate-500">Confirm your application details before sending to the Ranchi admin desk.</p>
-                  </div>
-
-                  <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-700">
-                      <div><strong className="text-slate-900">Store / Farm Name:</strong> {formData.shopName}</div>
-                      <div><strong className="text-slate-900">Proprietor Name:</strong> {formData.ownerName}</div>
-                      <div><strong className="text-slate-900">WhatsApp Mobile:</strong> +91 {formData.phone}</div>
-                      <div><strong className="text-slate-900">Email:</strong> {formData.email}</div>
-                      <div><strong className="text-slate-900">Address:</strong> {formData.address}, {formData.pincode}</div>
-                      <div>
-                        <strong className="text-slate-900">Category:</strong>{' '}
-                        {formData.businessType === 'SHG_COOPERATIVE' ? 'SHG Women Cooperative' :
-                         formData.businessType === 'ORGANIC_PRODUCE' ? 'Farm Fresh / Smallholder Farmer' :
-                         formData.businessType === 'HOME_KITCHEN' ? 'Home / Ghost Kitchen' :
-                         formData.businessType === 'SUPERMARKET' ? 'Supermarket' : 'Daily Grocery Store'}
-                      </div>
-                      <div>
-                        <strong className="text-slate-900">FSSAI Status:</strong>{' '}
-                        {formData.fssaiNumber || 'Pending Verification'}
-                      </div>
-                      <div>
-                        <strong className="text-slate-900">Trade License:</strong>{' '}
-                        {formData.tradeLicenseNumber || 'Pending Verification'}
-                      </div>
-                      <div>
-                        <strong className="text-slate-900">PAN Number:</strong>{' '}
-                        {formData.panNumber || 'Pending'}
-                      </div>
-                      <div><strong className="text-slate-900">Bank:</strong> {formData.bankName} ({formData.ifscCode})</div>
-                      <div className="sm:col-span-2 pt-2 border-t border-slate-200/60">
-                        <strong className="text-slate-900 block mb-1.5">Attached Documents:</strong>
-                        <div className="flex flex-wrap gap-2">
-                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${formData.documents.fssaiCertUrl ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
-                            {formData.documents.fssaiCertUrl ? '✓ FSSAI Certificate' : '— FSSAI Pending'}
-                          </span>
-                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${formData.documents.tradeLicenseUrl ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
-                            {formData.documents.tradeLicenseUrl ? '✓ Trade License' : '— Trade License Pending'}
-                          </span>
-                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${formData.documents.panCardUrl ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
-                            {formData.documents.panCardUrl ? '✓ PAN Card' : '— PAN Pending'}
-                          </span>
-                          <span className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${formData.documents.storePhotoUrl ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}`}>
-                            {formData.documents.storePhotoUrl ? '✓ Storefront Photo' : '— Store Photo Pending'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 text-slate-700 space-y-2">
-                    <div className="font-bold text-[#064E3B] flex items-center space-x-1.5">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                      <span>Merchant Partner Agreement</span>
-                    </div>
-                    <p className="text-[11px]">
-                      By submitting this registration, you agree to fulfill fresh grocery orders within 20-30 minutes for customers in your pincode polygon, adhere to fair Bachat pricing, and honor FEFO hygiene standards.
-                    </p>
-                  </div>
-
-                  {/* Email OTP Verification before Submit */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <div className="font-bold text-slate-900 flex items-center space-x-1.5">
-                          <Mail className="w-4 h-4 text-emerald-700" />
-                          <span>Email Verification</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Verify <strong>{formData.email}</strong> with a 6-digit OTP to unlock application submission.
-                        </p>
-                      </div>
-
-                      {!emailVerified ? (
-                        <button
-                          type="button"
-                          onClick={handleSendEmailOtp}
-                          disabled={emailOtpSending || (emailOtpSent && emailOtpSecondsLeft > 0)}
-                          className="bg-[#064E3B] hover:bg-emerald-950 text-white font-bold px-4 py-2 rounded-xl text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-                        >
-                          {emailOtpSending
-                            ? 'Sending OTP...'
-                            : emailOtpSent && emailOtpSecondsLeft > 0
-                            ? `Resend in ${emailOtpSecondsLeft}s`
-                            : emailOtpSent
-                            ? 'Resend OTP'
-                            : 'Send OTP'}
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center space-x-1 bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full text-[11px] font-extrabold shrink-0">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Verified</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {emailOtpSent && !emailVerified && (
-                      <div className="space-y-2 pt-1">
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                          <div className="relative flex-1">
-                            <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              maxLength={6}
-                              value={emailOtpInput}
-                              onChange={(e) => {
-                                setEmailOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6));
-                                if (emailOtpError) setEmailOtpError('');
-                              }}
-                              placeholder="Enter 6-digit OTP"
-                              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 bg-white font-mono text-xs focus:ring-2 focus:ring-emerald-500 outline-none"
-                            />
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleVerifyEmailOtp}
-                            disabled={emailOtpVerifying || emailOtpInput.length < 6}
-                            className="bg-[#16A34A] hover:bg-[#15803d] text-white font-bold px-5 py-2 rounded-xl text-xs transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            {emailOtpVerifying ? 'Verifying...' : 'Verify OTP'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {emailOtpError && (
-                      <p className="text-[11px] text-rose-600 font-bold flex items-center space-x-1">
-                        <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span>{emailOtpError}</span>
-                      </p>
-                    )}
-
-                    {emailOtpInfo && !emailOtpError && (
-                      <p className="text-[11px] text-emerald-700 font-bold flex items-center space-x-1">
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                        <span>{emailOtpInfo}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setCurrentStep(3)}
-                      className="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition"
-                    >
-                      Back
-                    </button>
-                    {emailVerified ? (
-                      <button
-                        type="button"
-                        onClick={handleSubmit}
-                        disabled={submitting}
-                        className="bg-[#16A34A] hover:bg-[#15803d] text-white font-extrabold px-8 py-3.5 rounded-2xl text-xs shadow-lg shadow-emerald-700/20 transition flex items-center space-x-2 cursor-pointer disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>{submitting ? 'Submitting Application...' : 'Submit Application'}</span>
-                      </button>
-                    ) : (
-                      <span className="text-[11px] font-semibold text-slate-400">
-                        Verify your email OTP above to submit
-                      </span>
-                    )}
                   </div>
                 </div>
               )}
 
-            </div>
-          )}
+              {/* STEP 2: Licenses & KYC */}
+              {step === 2 && (
+                <div className={`space-y-6 ${slideDir === 'prev' ? 'anim-slide-prev' : 'anim-slide-next'}`}>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label htmlFor="p-gstin" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        GSTIN <span className="opacity-60 font-normal">(Optional)</span>
+                      </label>
+                      <input
+                        id="p-gstin"
+                        type="text"
+                        maxLength={15}
+                        value={formData.gstin}
+                        onChange={(e) => setFormData((p) => ({ ...p, gstin: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
+                        placeholder="20ABCDE1234F1Z5"
+                        className="glass-input w-full px-4 py-3 rounded-xl text-sm uppercase tracking-wider"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="p-fssai" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        FSSAI License (14 digits)
+                      </label>
+                      <input
+                        id="p-fssai"
+                        type="text"
+                        maxLength={14}
+                        value={formData.fssaiNumber}
+                        onChange={(e) => setFormData((p) => ({ ...p, fssaiNumber: e.target.value.replace(/\D/g, '') }))}
+                        placeholder="21124001000452"
+                        className="glass-input w-full px-4 py-3 rounded-xl text-sm tracking-wider"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="p-udyam" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        Shop Act / Udyam Reg. *
+                      </label>
+                      <input
+                        id="p-udyam"
+                        type="text"
+                        value={formData.tradeLicenseNumber}
+                        onChange={(e) => setFormData((p) => ({ ...p, tradeLicenseNumber: e.target.value.toUpperCase() }))}
+                        placeholder="UDYAM-JH-00-0012345"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm uppercase ${errors.tradeLicenseNumber ? 'input-error' : ''}`}
+                      />
+                      {errors.tradeLicenseNumber && (
+                        <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.tradeLicenseNumber}</p>
+                      )}
+                    </div>
+                  </div>
 
-        </div>
-      </main>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {(
+                      [
+                        {
+                          key: 'panCardUrl',
+                          label: 'Upload PAN Card *',
+                          hint: 'PDF, JPG or PNG (Max 10MB)',
+                          title: 'Drag & drop PAN Card or click',
+                          accept: '.pdf,.jpg,.jpeg,.png',
+                          icon: IdCard,
+                          iconBg: 'bg-emerald-500/15 dark:text-emerald-400 text-emerald-700',
+                        },
+                        {
+                          key: 'storePhotoUrl',
+                          label: 'Upload Storefront Photo *',
+                          hint: 'Clear view of shop signboard',
+                          title: 'Drag & drop Storefront Photo or click',
+                          accept: '.jpg,.jpeg,.png',
+                          icon: Camera,
+                          iconBg: 'bg-amber-500/15 dark:text-amber-400 text-amber-800',
+                        },
+                      ] as const
+                    ).map((dz) => {
+                      const st = uploads[dz.key];
+                      const Icon = dz.icon;
+                      return (
+                        <div key={dz.key}>
+                          <label className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">{dz.label}</label>
+                          <div
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              setUploads((p) => ({ ...p, [dz.key]: { ...p[dz.key], dragOver: true } }));
+                            }}
+                            onDragLeave={() => {
+                              setUploads((p) => ({ ...p, [dz.key]: { ...p[dz.key], dragOver: false } }));
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const file = e.dataTransfer.files?.[0];
+                              if (file) uploadDoc(file, dz.key);
+                            }}
+                            onClick={() => document.getElementById(`file-${dz.key}`)?.click()}
+                            className={`flex flex-col items-center justify-center p-6 rounded-2xl border-2 border-dashed dark:border-white/15 border-stone-900/20 dark:bg-white/[0.02] bg-[#f5f2ea]/70 hover:border-emerald-600/60 transition-all cursor-pointer text-center ${
+                              st.dragOver ? 'dropzone-dragover' : ''
+                            }`}
+                          >
+                            <div className={`w-10 h-10 rounded-xl ${dz.iconBg} flex items-center justify-center mb-2`}>
+                              <Icon className="w-5 h-5" />
+                            </div>
+                            <p className="text-xs font-bold dark:text-slate-200 text-slate-800">{dz.title}</p>
+                            <p className="text-[11px] dark:text-slate-400 text-slate-600 mt-0.5">{dz.hint}</p>
+                            <input
+                              id={`file-${dz.key}`}
+                              type="file"
+                              accept={dz.accept}
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) uploadDoc(file, dz.key);
+                              }}
+                            />
+                            {st.uploading && (
+                              <div className="w-full mt-3 h-1.5 rounded-full dark:bg-white/10 bg-stone-900/10 overflow-hidden">
+                                <div
+                                  style={{ width: `${st.progress}%` }}
+                                  className="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-300"
+                                />
+                              </div>
+                            )}
+                            {!st.uploading && st.fileName && (
+                              <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 dark:text-emerald-400 text-emerald-800 border border-emerald-600/35 stagger-animate">
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>{st.fileName}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
-      {/* Approval Wait Popup Modal */}
-      {showApprovalPopup && submittedApp && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="approval-popup-title"
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div className="bg-white rounded-3xl border border-emerald-200 shadow-2xl max-w-md w-full p-6 sm:p-7 text-center space-y-4 relative animate-in fade-in zoom-in duration-150">
-            <button
-              type="button"
-              onClick={() => setShowApprovalPopup(false)}
-              aria-label="Close popup"
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1 rounded-lg transition cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-8 h-8" />
-            </div>
-            <h3 id="approval-popup-title" className="text-lg font-black text-slate-900">
-              Application Submitted
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Please wait for admin&apos;s approval. Your application (<strong className="text-[#064E3B]">{submittedApp.applicationNumber}</strong>) has been received and your Store ID &amp; login details will be sent once approved.
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowApprovalPopup(false)}
-              className="w-full bg-[#064E3B] hover:bg-emerald-950 text-white font-extrabold py-3 rounded-2xl text-xs transition cursor-pointer"
-            >
-              OK
-            </button>
-          </div>
-        </div>
-      )}
+              {/* STEP 3: Bank Payouts */}
+              {step === 3 && (
+                <div className={`space-y-6 ${slideDir === 'prev' ? 'anim-slide-prev' : 'anim-slide-next'}`}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="md:col-span-2">
+                      <label htmlFor="p-acc-holder" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        Account Holder / Bank Name *
+                      </label>
+                      <input
+                        id="p-acc-holder"
+                        type="text"
+                        value={formData.bankName}
+                        onChange={(e) => setFormData((p) => ({ ...p, bankName: e.target.value }))}
+                        placeholder="As per bank passbook"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm ${errors.bankName ? 'input-error' : ''}`}
+                      />
+                      {errors.bankName && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.bankName}</p>}
+                    </div>
 
-      {/* Minimal Clean Footer */}
-      <footer className="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
-        &copy; 2026 MegaBachatMart (mymbmart.com). Merchant Partner Program.
-      </footer>
-    </div>
+                    <div>
+                      <label htmlFor="p-acc-num" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        Bank Account Number *
+                      </label>
+                      <input
+                        id="p-acc-num"
+                        type="password"
+                        value={formData.bankAccountNumber}
+                        onChange={(e) => setFormData((p) => ({ ...p, bankAccountNumber: e.target.value }))}
+                        placeholder="Enter account number"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm tracking-wider ${errors.bankAccountNumber ? 'input-error' : ''}`}
+                      />
+                      {errors.bankAccountNumber && (
+                        <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.bankAccountNumber}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label htmlFor="p-acc-confirm" className="block text-xs font-semibold dark:text-slate-300 text-slate-700">
+                          Confirm Account Number *
+                        </label>
+                        {formData.confirmBankAccountNumber && (
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                              bankMatched
+                                ? 'bg-emerald-500/20 dark:text-emerald-400 text-emerald-700'
+                                : 'bg-rose-500/20 dark:text-rose-400 text-rose-600'
+                            }`}
+                          >
+                            {bankMatched ? '✓ Matched' : '✕ Mismatch'}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="p-acc-confirm"
+                        type="text"
+                        value={formData.confirmBankAccountNumber}
+                        onChange={(e) => setFormData((p) => ({ ...p, confirmBankAccountNumber: e.target.value }))}
+                        placeholder="Re-enter account number"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm tracking-wider ${errors.confirmBankAccountNumber ? 'input-error' : ''}`}
+                      />
+                      {errors.confirmBankAccountNumber && (
+                        <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.confirmBankAccountNumber}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="p-ifsc" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        IFSC Code *
+                      </label>
+                      <input
+                        id="p-ifsc"
+                        type="text"
+                        maxLength={11}
+                        value={formData.ifscCode}
+                        onChange={(e) => setFormData((p) => ({ ...p, ifscCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') }))}
+                        placeholder="e.g. SBIN0000167"
+                        className={`glass-input w-full px-4 py-3 rounded-xl text-sm uppercase tracking-widest ${errors.ifscCode ? 'input-error' : ''}`}
+                      />
+                      {formData.ifscCode.length === 11 && (
+                        <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 dark:text-emerald-400 text-emerald-800 border border-emerald-600/30 stagger-animate">
+                          <Building2 className="w-3 h-3" />
+                          <span>{ifscBankName} • Verified Branch</span>
+                        </div>
+                      )}
+                      {errors.ifscCode && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1">{errors.ifscCode}</p>}
+                    </div>
+
+                    <div>
+                      <label htmlFor="p-upi" className="block text-xs font-semibold dark:text-slate-300 text-slate-700 mb-1.5">
+                        UPI ID for Instant Settlements
+                      </label>
+                      <input
+                        id="p-upi"
+                        type="text"
+                        value={formData.upiId}
+                        onChange={(e) => setFormData((p) => ({ ...p, upiId: e.target.value }))}
+                        placeholder="e.g. myshop@okaxis"
+                        className="glass-input w-full px-4 py-3 rounded-xl text-sm"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 4: Review & Email OTP Verification */}
+              {step === 4 && (
+                <div className={`space-y-5 ${slideDir === 'prev' ? 'anim-slide-prev' : 'anim-slide-next'}`}>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="p-4 rounded-2xl dark:bg-white/[0.04] bg-[#f5f2ea]/85 border dark:border-white/10 border-stone-900/10 space-y-2">
+                      <div className="flex items-center justify-between border-b dark:border-white/10 border-stone-900/10 pb-2">
+                        <span className="text-xs font-bold dark:text-emerald-400 text-emerald-700 flex items-center gap-1.5">
+                          <Store className="w-3.5 h-3.5" /> Store Info
+                        </span>
+                        <button type="button" onClick={() => goStep(1, 'prev')} className="text-[11px] font-bold hover:text-emerald-600 underline cursor-pointer">
+                          Edit
+                        </button>
+                      </div>
+                      <div className="text-xs space-y-1.5 dark:text-slate-300 text-slate-700">
+                        <p><span className="opacity-60">Category:</span> <strong>{selectedCategoryLabel}</strong></p>
+                        <p><span className="opacity-60">Store:</span> <strong>{formData.shopName}</strong></p>
+                        <p><span className="opacity-60">Owner:</span> {formData.ownerName}</p>
+                        <p><span className="opacity-60">WhatsApp:</span> +91 {formData.phone}</p>
+                        <p><span className="opacity-60">PIN:</span> {formData.city} - {formData.pincode}</p>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-2xl dark:bg-white/[0.04] bg-[#f5f2ea]/85 border dark:border-white/10 border-stone-900/10 space-y-2">
+                      <div className="flex items-center justify-between border-b dark:border-white/10 border-stone-900/10 pb-2">
+                        <span className="text-xs font-bold dark:text-lime-400 text-lime-800 flex items-center gap-1.5">
+                          <FileBadge className="w-3.5 h-3.5" /> Licenses &amp; KYC
+                        </span>
+                        <button type="button" onClick={() => goStep(2, 'prev')} className="text-[11px] font-bold hover:text-emerald-600 underline cursor-pointer">
+                          Edit
+                        </button>
+                      </div>
+                      <div className="text-xs space-y-1.5 dark:text-slate-300 text-slate-700">
+                        <p><span className="opacity-60">Shop/Udyam:</span> <strong>{formData.tradeLicenseNumber}</strong></p>
+                        <p><span className="opacity-60">FSSAI:</span> {formData.fssaiNumber || 'Not Provided'}</p>
+                        <p><span className="opacity-60">GSTIN:</span> {formData.gstin || 'Optional'}</p>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-2xl dark:bg-white/[0.04] bg-[#f5f2ea]/85 border dark:border-white/10 border-stone-900/10 space-y-2">
+                      <div className="flex items-center justify-between border-b dark:border-white/10 border-stone-900/10 pb-2">
+                        <span className="text-xs font-bold dark:text-amber-400 text-amber-800 flex items-center gap-1.5">
+                          <Landmark className="w-3.5 h-3.5" /> Bank Payouts
+                        </span>
+                        <button type="button" onClick={() => goStep(3, 'prev')} className="text-[11px] font-bold hover:text-emerald-600 underline cursor-pointer">
+                          Edit
+                        </button>
+                      </div>
+                      <div className="text-xs space-y-1.5 dark:text-slate-300 text-slate-700">
+                        <p><span className="opacity-60">Holder:</span> <strong>{formData.bankName}</strong></p>
+                        <p><span className="opacity-60">Account:</span> {maskAcc(formData.bankAccountNumber)}</p>
+                        <p><span className="opacity-60">IFSC:</span> <strong>{formData.ifscCode}</strong></p>
+                        <p><span className="opacity-60">UPI:</span> {formData.upiId || 'Not Provided'}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Email OTP Verification Box (Required by /api/v1/shop/apply) */}
+                  <div className="p-4 rounded-2xl dark:bg-white/[0.04] bg-[#f5f2ea]/85 border dark:border-white/10 border-stone-900/10 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold dark:text-white text-slate-900 flex items-center gap-1.5">
+                        <Mail className="w-4 h-4 dark:text-emerald-400 text-emerald-700" />
+                        Verify Business Email ({formData.email})
+                      </span>
+                      {emailVerified ? (
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 dark:text-emerald-400 text-emerald-700">
+                          ✓ Email Verified
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={emailOtpSending || emailOtpSeconds > 0}
+                          onClick={handleSendEmailOtp}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 dark:text-emerald-400 text-emerald-800 hover:bg-emerald-600 hover:text-white transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          {emailOtpSending
+                            ? 'Sending...'
+                            : emailOtpSeconds > 0
+                            ? `Resend in ${emailOtpSeconds}s`
+                            : emailOtpSent
+                            ? 'Resend OTP'
+                            : 'Send Email OTP'}
+                        </button>
+                      )}
+                    </div>
+                    {emailOtpSent && !emailVerified && (
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          maxLength={6}
+                          value={emailOtpInput}
+                          onChange={(e) => setEmailOtpInput(e.target.value.replace(/\D/g, ''))}
+                          placeholder="Enter 6-digit email OTP"
+                          className="glass-input flex-1 px-3.5 py-2.5 rounded-xl text-sm tracking-widest font-bold"
+                        />
+                        <button
+                          type="button"
+                          disabled={emailOtpVerifying}
+                          onClick={handleVerifyEmailOtp}
+                          className="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-500 transition-all cursor-pointer"
+                        >
+                          {emailOtpVerifying ? 'Verifying...' : 'Verify OTP'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-600/25">
+                    <label className="flex items-start gap-3 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formData.slaAgreed}
+                        onChange={(e) => setFormData((p) => ({ ...p, slaAgreed: e.target.checked }))}
+                        className="mt-0.5 w-4 h-4 rounded accent-emerald-600"
+                      />
+                      <span className="text-xs dark:text-slate-200 text-slate-800 leading-relaxed">
+                        I confirm all details are accurate and agree to the{' '}
+                        <strong>MegaBachatMart 0% Commission Partner Terms</strong> &amp; T+1 bank settlement policy.
+                      </span>
+                    </label>
+                    {errors.sla && <p className="text-[11px] text-rose-500 dark:text-rose-400 mt-1.5">{errors.sla}</p>}
+                  </div>
+                </div>
+              )}
+
+              {/* Wizard Navigation Controls */}
+              <div className="mt-8 pt-6 border-t dark:border-white/10 border-stone-900/10 flex items-center justify-between gap-3">
+                {step > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => goStep(step - 1, 'prev')}
+                    className="px-5 py-3 rounded-xl text-xs sm:text-sm font-bold dark:bg-white/5 bg-stone-900/[0.06] border dark:border-white/10 border-stone-900/10 hover:bg-stone-900/10 dark:hover:bg-white/10 transition-colors flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-4 h-4" /> Back
+                  </button>
+                )}
+                <div className="flex-1" />
+                {step < 4 ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      createClickRipple(e);
+                      if (validateStep(step)) goStep(step + 1, 'next');
+                    }}
+                    className="vision-btn-primary px-6 py-3 rounded-xl text-xs sm:text-sm font-bold text-white flex items-center gap-2 cursor-pointer"
+                  >
+                    <span>Save &amp; Continue</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={(e) => {
+                      createClickRipple(e);
+                      handleSubmitApplication();
+                    }}
+                    className="vision-btn-primary px-7 py-3.5 rounded-xl text-xs sm:text-sm font-bold text-white flex items-center gap-2 cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{submitting ? 'Submitting...' : 'Submit Partner Application'}</span>
+                  </button>
+                )}
+              </div>
+            </form>
+          </>
+        )}
+      </InteractiveGlassCard>
+    </section>
+  );
+}
+
+export default function ShopRegistrationPage() {
+  return (
+    <VisionShell activeTab="partner_register">
+      <PartnerWizardContent />
+    </VisionShell>
   );
 }

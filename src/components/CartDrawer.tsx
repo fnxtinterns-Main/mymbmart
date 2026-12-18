@@ -52,7 +52,21 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [applyCredits, setApplyCredits] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const [deliveryAddress] = useState('Main Road, Ranchi Central, Jharkhand - 834001');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
+
+  useEffect(() => {
+    try {
+      const savedLoc = localStorage.getItem('mbm_customer_location');
+      if (savedLoc) {
+        const parsed = JSON.parse(savedLoc);
+        if (parsed?.address) {
+          setDeliveryAddress(parsed.pincode ? `${parsed.address} - ${parsed.pincode}` : parsed.address);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   // Debounced server preview validation (250ms debounce with AbortController stale-request protection)
   useEffect(() => {

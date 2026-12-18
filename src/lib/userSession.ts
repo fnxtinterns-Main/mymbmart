@@ -107,14 +107,16 @@ export function hydrateUserProfile(raw: any): UserProfile {
 /**
  * Saves user session to both localStorage and cookie.
  */
-export function saveUserSession(profile: Partial<UserProfile>): void {
+export function saveUserSession(profile: Partial<UserProfile>, skipCookie = false): void {
   if (typeof window === 'undefined') return;
   try {
     const hydrated = hydrateUserProfile(profile);
     localStorage.setItem('mbm_user', JSON.stringify(hydrated));
-    document.cookie = `mbm_user_data=${encodeURIComponent(
-      JSON.stringify(hydrated)
-    )}; path=/; max-age=2592000; SameSite=Lax`;
+    if (!skipCookie) {
+      document.cookie = `mbm_user_data=${encodeURIComponent(
+        JSON.stringify(hydrated)
+      )}; path=/; max-age=2592000; SameSite=Lax`;
+    }
   } catch (err) {
     console.error('Failed to save session:', err);
   }

@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -232,3 +234,459 @@ button, a {
   border: 1px solid rgba(6, 78, 59, 0.15);
 }
 
+
+
+/* =====================================================================
+   VISIONOS LIQUID GLASS DESIGN SYSTEM (Auth & Partner Portal)
+   ===================================================================== */
+.font-display {
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+}
+
+.bg-mesh-dark {
+  background-color: #042017;
+  background-image:
+    radial-gradient(at 12% 14%, rgba(16, 185, 129, 0.34) 0px, transparent 52%),
+    radial-gradient(at 88% 18%, rgba(52, 211, 153, 0.24) 0px, transparent 48%),
+    radial-gradient(at 78% 78%, rgba(132, 204, 22, 0.18) 0px, transparent 50%),
+    radial-gradient(at 22% 88%, rgba(245, 158, 11, 0.14) 0px, transparent 48%),
+    linear-gradient(160deg, #042017 0%, #063123 48%, #041d15 100%);
+}
+
+.bg-mesh-light {
+  background-color: #ffffff;
+  background-image: none;
+}
+
+@keyframes auroraMorph1 {
+  0%, 100% { transform: translate(0, 0) scale(1) rotate(0deg); border-radius: 42% 58% 60% 40% / 45% 45% 55% 55%; }
+  33% { transform: translate(45px, -50px) scale(1.12) rotate(40deg); border-radius: 60% 40% 38% 62% / 55% 60% 40% 45%; }
+  66% { transform: translate(-35px, 35px) scale(0.92) rotate(-25deg); border-radius: 48% 52% 65% 35% / 40% 55% 45% 60%; }
+}
+@keyframes auroraMorph2 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(-55px, 40px) scale(1.15); }
+}
+@keyframes floatBob {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-14px) rotate(1.2deg); }
+}
+.aurora-blob-1 { animation: auroraMorph1 20s ease-in-out infinite; will-change: transform; }
+.aurora-blob-2 { animation: auroraMorph2 17s ease-in-out infinite; will-change: transform; }
+.aurora-blob-3 { animation: auroraMorph1 24s ease-in-out infinite reverse; will-change: transform; }
+.float-badge-1 { animation: floatBob 7s ease-in-out infinite; }
+.float-badge-2 { animation: floatBob 8.5s ease-in-out infinite 1.2s; }
+.float-badge-3 { animation: floatBob 9.5s ease-in-out infinite 2.4s; }
+
+@property --border-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes spinBorder {
+  to { --border-angle: 360deg; }
+}
+
+.glass-card {
+  position: relative;
+  isolation: isolate;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: background-color 0.35s ease, box-shadow 0.35s ease;
+}
+.dark .glass-card {
+  background: linear-gradient(145deg, rgba(14, 28, 22, 0.72) 0%, rgba(7, 15, 12, 0.60) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 28px 70px -18px rgba(0, 0, 0, 0.72), inset 0 1px 0 0 rgba(255, 255, 255, 0.16);
+}
+html:not(.dark) .glass-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-shadow: 0 20px 45px -16px rgba(15, 23, 42, 0.10);
+}
+.glass-card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--border-angle),
+    transparent 0deg,
+    rgba(16, 185, 129, 0.55) 60deg,
+    rgba(132, 204, 22, 0.45) 120deg,
+    transparent 180deg,
+    rgba(245, 158, 11, 0.4) 240deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: spinBorder 9s linear infinite;
+  pointer-events: none;
+  opacity: 0.75;
+  z-index: 1;
+}
+.glass-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    480px circle at var(--mouse-x, 50%) var(--mouse-y, 0%),
+    rgba(16, 185, 129, 0.14),
+    rgba(132, 204, 22, 0.04) 40%,
+    transparent 70%
+  );
+  opacity: var(--glare-opacity, 0);
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+  z-index: 2;
+}
+html:not(.dark) .glass-card::after {
+  background: radial-gradient(
+    480px circle at var(--mouse-x, 50%) var(--mouse-y, 0%),
+    rgba(250, 247, 240, 0.42),
+    rgba(16, 185, 129, 0.07) 45%,
+    transparent 70%
+  );
+}
+.glass-card > *:not(.absolute) {
+  position: relative;
+  z-index: 3;
+}
+
+.glass-pill {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: all 0.25s ease;
+}
+.dark .glass-pill {
+  background: rgba(11, 22, 17, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+html:not(.dark) .glass-pill {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  box-shadow: 0 10px 26px -10px rgba(15, 23, 42, 0.08);
+}
+
+.spring-slider {
+  transition: transform 0.48s cubic-bezier(0.34, 1.56, 0.64, 1), width 0.48s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes staggerIn {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: none; }
+}
+.stagger-animate {
+  animation: staggerIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes slideInRight {
+  0% { opacity: 0; transform: translateX(24px); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes slideInLeft {
+  0% { opacity: 0; transform: translateX(-24px); }
+  100% { opacity: 1; transform: none; }
+}
+.anim-slide-next { animation: slideInRight 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.anim-slide-prev { animation: slideInLeft 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+.collapse-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.32s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.28s ease;
+}
+.collapse-panel.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.collapse-panel > div {
+  overflow: hidden;
+}
+
+.glass-input {
+  transition: all 0.22s ease;
+}
+.dark .glass-input {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+.dark .glass-input::placeholder { color: rgba(148, 163, 184, 0.58); }
+.dark .glass-input:focus {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.72);
+  box-shadow: 0 0 0 3.5px rgba(16, 185, 129, 0.18), 0 0 18px -4px rgba(16, 185, 129, 0.35);
+  outline: none;
+}
+html:not(.dark) .glass-input {
+  background: rgba(248, 245, 239, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: #1e293b;
+}
+html:not(.dark) .glass-input::placeholder { color: rgba(71, 85, 105, 0.65); }
+html:not(.dark) .glass-input:focus {
+  background: #f6f3ec;
+  border-color: #059669;
+  box-shadow: 0 0 0 3.5px rgba(16, 185, 129, 0.18);
+  outline: none;
+}
+
+@keyframes shakeError {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+.input-error {
+  border-color: #f43f5e !important;
+  box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.18) !important;
+  animation: shakeError 0.36s ease;
+}
+
+.vision-btn-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #10b981 0%, #059669 52%, #047857 100%);
+  box-shadow: 0 12px 28px -6px rgba(16, 185, 129, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+.vision-btn-primary::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 75%;
+  height: 100%;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.32) 50%, transparent 80%);
+  transform: skewX(-22deg);
+  transition: left 0.65s ease;
+  pointer-events: none;
+}
+.vision-btn-primary:hover::before { left: 145%; }
+.vision-btn-primary:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 34px -6px rgba(16, 185, 129, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.vision-btn-primary:active { transform: translateY(0px) scale(0.985); }
+
+.ripple-span {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  animation: rippleAnim 0.55s linear;
+  background-color: rgba(255, 255, 255, 0.35);
+  pointer-events: none;
+}
+@keyframes rippleAnim {
+  to { transform: scale(4); opacity: 0; }
+}
+
+@keyframes otpPop {
+  0% { transform: scale(0.86); }
+  50% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+.otp-pop { animation: otpPop 0.22s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.otp-filled-all {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25), 0 0 16px rgba(16, 185, 129, 0.3) !important;
+}
+
+.partner-card {
+  position: relative;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
+}
+.partner-card:hover { transform: translateY(-3px); }
+.partner-card .check-badge {
+  transform: scale(0);
+  opacity: 0;
+  transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+}
+.partner-card.selected {
+  border-color: #10b981 !important;
+  background: rgba(16, 185, 129, 0.14) !important;
+  box-shadow: 0 0 0 1px #10b981, 0 12px 26px -10px rgba(16, 185, 129, 0.42);
+}
+.partner-card.selected .check-badge {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.dropzone-dragover {
+  border-color: #10b981 !important;
+  background: rgba(16, 185, 129, 0.14) !important;
+  transform: scale(1.015);
+}
+
+@keyframes spinIn {
+  0% { transform: rotate(-90deg) scale(0.5); opacity: 0; }
+  100% { transform: rotate(0deg) scale(1); opacity: 1; }
+}
+.icon-spin-in { animation: spinIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+
+.svg-check-circle {
+  stroke-dasharray: 166;
+  stroke-dashoffset: 166;
+  animation: strokeDraw 0.65s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+.svg-check-mark {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: strokeDraw 0.38s cubic-bezier(0.65, 0, 0.45, 1) 0.45s forwards;
+}
+@keyframes strokeDraw {
+  100% { stroke-dashoffset: 0; }
+}
+
+
+/* =====================================================================
+   SITE-WIDE VISIONOS GLASS SURFACES (Dark Glass & Warm Off-White)
+   ===================================================================== */
+html.dark body {
+  background: #060d0b;
+  color: #f1f5f9;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+html:not(.dark) body {
+  background: #ffffff;
+  color: #0f172a;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Global frosted glass adaptation for existing storefront, partner, & admin cards */
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: rgba(14, 28, 22, 0.82) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  color: #f8fafc;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F8FAF9\] {
+  background-color: rgba(10, 22, 17, 0.65) !important;
+  color: #e2e8f0;
+}
+
+html.dark .text-slate-900,
+html.dark .text-\[\#0F172A\] {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-100,
+html.dark .border-\[\#E2E8F0\] {
+  border-color: rgba(255, 255, 255, 0.11) !important;
+}
+
+html:not(.dark) .bg-white,
+html:not(.dark) .bg-white\/95 {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+html:not(.dark) .bg-slate-50,
+html:not(.dark) .bg-\[\#F8FAFC\],
+html:not(.dark) .bg-\[\#F8FAF9\] {
+  background-color: #f8fafc !important;
+}
+
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark select,
+html.dark textarea {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #f8fafc !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: rgba(148, 163, 184, 0.65) !important;
+}
+
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:hover,
+html.dark input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #0d1d17 inset !important;
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc;
+}
+
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]),
+html:not(.dark) select,
+html:not(.dark) textarea {
+  background-color: rgba(248, 245, 239, 0.9) !important;
+  border-color: rgba(15, 23, 42, 0.15) !important;
+  color: #1e293b !important;
+}
+
+/* Storefront light-gradient cards & pastel surfaces -> VisionOS Dark Glass */
+html.dark .bg-gradient-to-b[class*="from-brand-mint"],
+html.dark .bg-gradient-to-br[class*="from-brand-mint"],
+html.dark .bg-gradient-to-r[class*="from-sky-50"],
+html.dark .bg-gradient-to-br[class*="via-white"],
+html.dark .bg-gradient-to-b[class*="via-white"] {
+  background-image: linear-gradient(145deg, rgba(14, 28, 22, 0.76) 0%, rgba(7, 15, 12, 0.64) 100%) !important;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-color: rgba(255, 255, 255, 0.11) !important;
+  color: #f8fafc !important;
+}
+
+html.dark .text-brand-forest {
+  color: #34d399 !important;
+}
+
+html.dark .text-brand-charcoal,
+html.dark .text-slate-800 {
+  color: #f1f5f9 !important;
+}
+
+html.dark .text-emerald-950,
+html.dark .text-emerald-900,
+html.dark .text-emerald-800 {
+  color: #a7f3d0 !important;
+}
+
+html.dark .bg-brand-mint,
+html.dark .bg-brand-mint\/60,
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-100,
+html.dark .bg-sky-50 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(16, 185, 129, 0.28) !important;
+}
+
+html.dark .bg-orange-50,
+html.dark .bg-orange-100,
+html.dark .bg-amber-50,
+html.dark .bg-amber-100 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+  border-color: rgba(245, 158, 11, 0.28) !important;
+}
+
+html.dark .border-emerald-100,
+html.dark .border-emerald-200,
+html.dark .border-emerald-200\/80,
+html.dark .border-emerald-200\/90,
+html.dark .border-emerald-300,
+html.dark .border-sky-100,
+html.dark .border-orange-200 {
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}

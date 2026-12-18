@@ -614,15 +614,17 @@ const globalForInventory = globalThis as unknown as {
   inventoryStoreInstance?: InventoryGlobalState;
 };
 
+const IS_INVENTORY_TEST_SEED = process.env.E2E_TEST_MODE === 'true' || process.env.NODE_ENV === 'test';
+
 if (!globalForInventory.inventoryStoreInstance) {
   globalForInventory.inventoryStoreInstance = {
-    skus: INITIAL_SKUS,
-    stockBuckets: INITIAL_STOCK_BUCKETS,
-    batches: INITIAL_BATCHES,
-    suppliers: INITIAL_SUPPLIERS,
-    purchaseOrders: INITIAL_PURCHASE_ORDERS,
-    stockLedger: INITIAL_LEDGER,
-    reservations: INITIAL_RESERVATIONS,
+    skus: IS_INVENTORY_TEST_SEED ? INITIAL_SKUS : [],
+    stockBuckets: IS_INVENTORY_TEST_SEED ? INITIAL_STOCK_BUCKETS : [],
+    batches: IS_INVENTORY_TEST_SEED ? INITIAL_BATCHES : [],
+    suppliers: IS_INVENTORY_TEST_SEED ? INITIAL_SUPPLIERS : [],
+    purchaseOrders: IS_INVENTORY_TEST_SEED ? INITIAL_PURCHASE_ORDERS : [],
+    stockLedger: IS_INVENTORY_TEST_SEED ? INITIAL_LEDGER : [],
+    reservations: IS_INVENTORY_TEST_SEED ? INITIAL_RESERVATIONS : [],
   };
 }
 

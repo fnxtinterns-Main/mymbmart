@@ -27,13 +27,17 @@ import {
   FileText, 
   Camera, 
   Upload, 
-  Plus
+  Plus,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { Footer } from '@/components/Footer';
 import { productImageLibrary } from '@/lib/productImageLibrary';
+import { useVisionTheme } from '@/components/visionos/VisionThemeProvider';
 
 export default function PartnersHomePage() {
   const router = useRouter();
+  const { isDark, toggleTheme } = useVisionTheme();
 
   // Login form state
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -288,6 +292,19 @@ export default function PartnersHomePage() {
   // Publish products to live storefront catalog
   const handlePublishToLiveStore = async () => {
     if (csvRows.length === 0) return;
+    let activeShopId = '';
+    try {
+      const stored = localStorage.getItem('mbm_shop_partner');
+      if (stored) {
+        activeShopId = JSON.parse(stored)?.shopId || '';
+      }
+    } catch {
+      // Ignore storage error
+    }
+    if (!activeShopId) {
+      alert('Please sign in with your Partner Store ID first to publish products.');
+      return;
+    }
     setIsPublishing(true);
     setPublishSuccess(null);
     try {
@@ -295,7 +312,7 @@ export default function PartnersHomePage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          shopId: 'MBM-SHP-834006-03',
+          shopId: activeShopId,
           rows: csvRows.map((r) => ({
             ...r,
             imageUrl: r.image,
@@ -345,50 +362,45 @@ export default function PartnersHomePage() {
     }
   };
 
-  const handleQuickDemoFill = (id: string, pwd: string) => {
-    setLoginIdentifier(id);
-    setLoginPassword(pwd);
-  };
-
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between text-[#0F172A]">
+    <div className="min-h-screen flex flex-col justify-between dark:text-slate-100 text-slate-900">
       
       {/* ============================================================== */}
-      {/* B2B DEDICATED PARTNER HEADER (REPLACES CONSUMER NAVBAR)        */}
+      {/* B2B DEDICATED PARTNER HEADER (VISIONOS FLOATING GLASS PILL)    */}
       {/* ============================================================== */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-xs w-full">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16 sm:h-20 gap-4">
+      <header className="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2 w-full">
+        <div className="max-w-7xl mx-auto glass-pill rounded-2xl px-4 sm:px-6">
+          <div className="flex items-center justify-between h-14 sm:h-16 gap-4">
             
             {/* Logo & Hub Badge */}
             <div className="flex items-center space-x-3">
-              <Link href="/" className="relative w-40 sm:w-52 h-10 sm:h-12 block group" aria-label="MegaBachatMart Home">
+              <Link href="/" className="relative w-36 sm:w-44 h-9 sm:h-11 block group rounded-xl bg-[#f4f1ea] px-2 py-1 shadow-xs" aria-label="MegaBachatMart Home">
                 <Image
                   src="/images/LOgo.jpeg"
                   alt="MegaBachatMart"
                   fill
                   priority
-                  className="object-contain object-left group-hover:scale-102 transition-transform"
+                  className="object-contain object-center group-hover:scale-102 transition-transform"
                 />
               </Link>
-              <span className="hidden sm:inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                <Store className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="hidden sm:inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold dark:bg-emerald-500/15 bg-emerald-500/10 dark:text-emerald-300 text-emerald-800 border dark:border-emerald-500/30 border-emerald-600/25">
+                <Store className="w-3.5 h-3.5 text-emerald-500" />
                 <span>Partner Hub</span>
               </span>
             </div>
 
             {/* B2B Portal Navigation */}
-            <nav className="hidden md:flex items-center space-x-6 text-xs font-bold text-slate-600">
-              <Link href="/" className="hover:text-emerald-700 transition flex items-center space-x-1">
+            <nav className="hidden md:flex items-center space-x-6 text-xs font-bold dark:text-slate-300 text-slate-700">
+              <Link href="/" className="hover:text-emerald-500 transition flex items-center space-x-1">
                 <span>← Customer Store</span>
               </Link>
-              <a href="#partner-matrix" className="hover:text-emerald-700 transition">
+              <a href="#partner-matrix" className="hover:text-emerald-500 transition">
                 Who We Help
               </a>
-              <a href="#listing-guide" className="hover:text-emerald-700 transition">
+              <a href="#listing-guide" className="hover:text-emerald-500 transition">
                 CSV Listing
               </a>
-              <a href="#partner-support" className="hover:text-emerald-700 transition">
+              <a href="#partner-support" className="hover:text-emerald-500 transition">
                 Support & Helpline
               </a>
             </nav>
@@ -397,19 +409,28 @@ export default function PartnersHomePage() {
             <div className="flex items-center space-x-2.5 sm:space-x-3">
               <Link
                 href="/shop/register"
-                className="bg-[#16A34A] hover:bg-[#15803d] text-white px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-extrabold shadow-sm transition flex items-center space-x-1.5"
+                className="vision-btn-primary text-white px-3.5 sm:px-4 py-2 rounded-xl text-xs font-extrabold transition flex items-center space-x-1.5"
               >
                 <Sparkles className="w-3.5 h-3.5 text-emerald-100" />
                 <span>Join as Partner (KYC)</span>
               </Link>
               <Link
                 href="/shop/portal"
-                className="border border-slate-200 hover:border-emerald-600 hover:text-emerald-700 text-slate-700 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 bg-white"
+                className="glass-pill dark:hover:border-emerald-400/50 hover:border-emerald-600/50 dark:text-slate-200 text-slate-800 px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center space-x-1.5"
               >
-                <Store className="w-3.5 h-3.5 text-slate-500" />
+                <Store className="w-3.5 h-3.5 text-emerald-500" />
                 <span className="hidden sm:inline">Partner</span>
                 <span>Portal</span>
               </Link>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle Dark or Off-White Glass Theme"
+                className="p-2.5 rounded-xl dark:bg-white/5 bg-stone-900/[0.06] hover:bg-emerald-500/15 border dark:border-white/10 border-stone-900/10 transition cursor-pointer"
+                title={isDark ? 'Switch to Off-White Glass' : 'Switch to Dark Glass'}
+              >
+                {isDark ? <Moon className="w-4 h-4 text-emerald-400" /> : <Sun className="w-4 h-4 text-amber-600" />}
+              </button>
             </div>
 
           </div>
@@ -421,45 +442,40 @@ export default function PartnersHomePage() {
         {/* ============================================================== */}
         {/* HERO SECTION                                                  */}
         {/* ============================================================== */}
-        <section className="bg-[#064E3B] text-white pt-10 sm:pt-14 pb-16 sm:pb-24 px-4 sm:px-6 relative overflow-hidden">
-          {/* Ambient Lighting & Glow Accents */}
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-500/20 via-emerald-950/40 to-transparent pointer-events-none" />
-          <div className="absolute -top-24 -right-24 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-teal-400/10 rounded-full blur-3xl pointer-events-none" />
-
+        <section className="pt-8 sm:pt-12 pb-16 sm:pb-24 px-4 sm:px-6 relative overflow-hidden">
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center relative z-10">
             
             {/* Left Column: Vision & Value Proposition */}
             <div className="lg:col-span-7 space-y-6">
               
-              <div className="inline-flex items-center space-x-2 bg-emerald-800/80 border border-emerald-400/40 px-3.5 py-1.5 rounded-full text-xs font-bold text-emerald-200 backdrop-blur-xs">
-                <Store className="w-4 h-4 text-emerald-300" />
+              <div className="inline-flex items-center space-x-2 glass-pill px-3.5 py-1.5 rounded-full text-xs font-bold dark:text-emerald-300 text-emerald-800">
+                <Store className="w-4 h-4 text-emerald-500" />
                 <span>partners.mymbmart.com • Dedicated Merchant & SHG Hub</span>
               </div>
 
-              <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight">
+              <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight dark:text-white text-slate-900">
                 Empowering Shops, SHG Women & Farmers
               </h1>
 
-              <p className="text-sm sm:text-base text-emerald-100 leading-relaxed max-w-xl">
-                Protect your store from predatory quick-commerce dark stores. MegaBachatMart connects local neighborhood merchants to digital shoppers with <strong>zero unfair commissions</strong>, <strong>20-minute local delivery</strong>, and <strong>guaranteed daily bank payouts</strong>.
+              <p className="text-sm sm:text-base dark:text-slate-300 text-slate-700 leading-relaxed max-w-xl">
+                Protect your store from predatory quick-commerce dark stores. MegaBachatMart connects local neighborhood merchants to digital shoppers with <strong className="dark:text-emerald-300 text-emerald-800">zero unfair commissions</strong>, <strong className="dark:text-emerald-300 text-emerald-800">20-minute local delivery</strong>, and <strong className="dark:text-emerald-300 text-emerald-800">guaranteed daily bank payouts</strong>.
               </p>
 
               {/* Key Trust Stats Glassmorphic Cards */}
               <div className="grid grid-cols-3 gap-3 pt-2 max-w-lg">
-                <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3 sm:p-4 text-center hover:bg-white/15 transition shadow-lg shadow-black/10">
-                  <div className="text-2xl sm:text-3xl font-black text-emerald-300">0%</div>
-                  <div className="text-[11px] sm:text-xs text-emerald-100 font-medium mt-1">Platform Commission</div>
+                <div className="glass-pill rounded-2xl p-3 sm:p-4 text-center hover:-translate-y-0.5 transition">
+                  <div className="font-display text-2xl sm:text-3xl font-black dark:text-emerald-400 text-emerald-700">0%</div>
+                  <div className="text-[11px] sm:text-xs dark:text-slate-300 text-slate-700 font-medium mt-1">Platform Commission</div>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3 sm:p-4 text-center hover:bg-white/15 transition shadow-lg shadow-black/10">
-                  <div className="text-2xl sm:text-3xl font-black text-emerald-300">20–30m</div>
-                  <div className="text-[11px] sm:text-xs text-emerald-100 font-medium mt-1">Delivery Radius</div>
+                <div className="glass-pill rounded-2xl p-3 sm:p-4 text-center hover:-translate-y-0.5 transition">
+                  <div className="font-display text-2xl sm:text-3xl font-black dark:text-emerald-400 text-emerald-700">20–30m</div>
+                  <div className="text-[11px] sm:text-xs dark:text-slate-300 text-slate-700 font-medium mt-1">Delivery Radius</div>
                 </div>
 
-                <div className="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-3 sm:p-4 text-center hover:bg-white/15 transition shadow-lg shadow-black/10">
-                  <div className="text-2xl sm:text-3xl font-black text-emerald-300">Daily T+1</div>
-                  <div className="text-[11px] sm:text-xs text-emerald-100 font-medium mt-1">Direct Bank Payouts</div>
+                <div className="glass-pill rounded-2xl p-3 sm:p-4 text-center hover:-translate-y-0.5 transition">
+                  <div className="font-display text-2xl sm:text-3xl font-black dark:text-emerald-400 text-emerald-700">Daily T+1</div>
+                  <div className="text-[11px] sm:text-xs dark:text-slate-300 text-slate-700 font-medium mt-1">Direct Bank Payouts</div>
                 </div>
               </div>
 
@@ -467,16 +483,16 @@ export default function PartnersHomePage() {
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link
                   href="/shop/register"
-                  className="bg-[#16A34A] hover:bg-[#15803d] text-white px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold shadow-lg shadow-emerald-950/30 transition flex items-center space-x-2"
+                  className="vision-btn-primary text-white px-5 py-3 rounded-2xl text-xs sm:text-sm font-extrabold transition flex items-center space-x-2"
                 >
-                  <Sparkles className="w-4 h-4 text-emerald-200" />
+                  <Sparkles className="w-4 h-4 text-emerald-100" />
                   <span>Join as Partner (KYC)</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
 
                 <a
                   href="#partner-matrix"
-                  className="bg-emerald-900/80 hover:bg-emerald-800 text-emerald-100 px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold border border-emerald-600/40 transition flex items-center space-x-1.5"
+                  className="glass-pill dark:text-slate-200 text-slate-800 hover:border-emerald-500/50 px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold transition flex items-center space-x-1.5"
                 >
                   <span>Explore What You Need To Do</span>
                 </a>
@@ -484,9 +500,9 @@ export default function PartnersHomePage() {
                 <a
                   href="/api/v1/shop/template-csv"
                   download="megabachatmart_inventory_template.csv"
-                  className="bg-emerald-900/80 hover:bg-emerald-800 text-emerald-100 px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold border border-emerald-600/40 transition flex items-center space-x-1.5"
+                  className="glass-pill dark:text-slate-200 text-slate-800 hover:border-emerald-500/50 px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold transition flex items-center space-x-1.5"
                 >
-                  <Download className="w-4 h-4 text-emerald-300" />
+                  <Download className="w-4 h-4 text-emerald-500" />
                   <span>Download Inventory CSV</span>
                 </a>
               </div>
@@ -495,46 +511,48 @@ export default function PartnersHomePage() {
 
             {/* Right Column: Clean, Focused Partner Sign In Card */}
             <div className="lg:col-span-5">
-              <div className="bg-white rounded-3xl p-6 sm:p-8 text-[#0F172A] shadow-2xl border border-emerald-100 space-y-5">
+              <div className="glass-card rounded-3xl p-6 sm:p-8 space-y-5">
                 
                 {/* Clean Header */}
-                <div className="border-b border-slate-100 pb-3">
-                  <div className="inline-flex items-center space-x-1.5 text-xs font-extrabold text-[#064E3B] uppercase tracking-wider mb-1">
-                    <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                <div className="border-b dark:border-white/10 border-stone-900/10 pb-3">
+                  <div className="inline-flex items-center space-x-1.5 text-xs font-extrabold dark:text-emerald-400 text-emerald-700 uppercase tracking-wider mb-1">
+                    <Lock className="w-3.5 h-3.5 text-emerald-500" />
                     <span>Partner Authentication</span>
                   </div>
-                  <h3 className="font-extrabold text-slate-900 text-base">Sign In to Partner Portal</h3>
-                  <p className="text-[11px] text-slate-500">Access store inventory, order dispatch, and live fulfillment desk</p>
+                  <h3 className="font-display font-extrabold dark:text-white text-slate-900 text-base">Sign In to Partner Portal</h3>
+                  <p className="text-[11px] dark:text-slate-400 text-slate-600">Access store inventory, order dispatch, and live fulfillment desk</p>
                 </div>
 
                 {/* SIGN IN FORM */}
-                <form onSubmit={handleLoginSubmit} className="space-y-4 text-xs">
+                <form onSubmit={handleLoginSubmit} autoComplete="off" className="space-y-4 text-xs">
                   {loginError && (
-                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-[11px] font-bold flex items-center space-x-1.5">
-                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                    <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 dark:text-rose-200 text-rose-800 text-[11px] font-bold flex items-center space-x-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                       <span>{loginError}</span>
                     </div>
                   )}
 
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Store ID / Mobile Number</label>
+                    <label className="block font-bold dark:text-slate-300 text-slate-700 mb-1">Store ID / Mobile Number</label>
                     <input
                       type="text"
+                      name="partner_store_id"
+                      autoComplete="off"
                       required
                       placeholder="e.g. MBM-SHP-834006-03 or 9431109876"
                       value={loginIdentifier}
                       onChange={(e) => setLoginIdentifier(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-medium"
+                      className="glass-input w-full px-3.5 py-2.5 rounded-xl text-xs font-medium"
                     />
                   </div>
 
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="font-bold text-slate-700">Password</label>
+                      <label className="font-bold dark:text-slate-300 text-slate-700">Password</label>
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 flex items-center space-x-1 cursor-pointer"
+                        className="text-[11px] font-bold dark:text-emerald-400 text-emerald-700 hover:text-emerald-500 flex items-center space-x-1 cursor-pointer"
                       >
                         {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         <span>{showPassword ? 'Hide Password' : 'Show Password'}</span>
@@ -543,22 +561,24 @@ export default function PartnersHomePage() {
                     <div className="relative">
                       <input
                         type={showPassword ? 'text' : 'password'}
+                        name="partner_store_secret"
+                        autoComplete="new-password"
                         required
                         placeholder="••••••••••••"
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
-                        className="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500 outline-none text-xs font-mono"
+                        className="glass-input w-full px-3.5 py-2.5 pr-10 rounded-xl text-xs font-mono"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 dark:text-slate-400 text-slate-500 hover:text-emerald-500 cursor-pointer"
                         title={showPassword ? 'Hide password' : 'Show password'}
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
+                    <span className="text-[10px] dark:text-slate-400 text-slate-600 mt-1 block">
                       Dispatched to your registered WhatsApp upon KYC approval
                     </span>
                   </div>
@@ -566,7 +586,7 @@ export default function PartnersHomePage() {
                   <button
                     type="submit"
                     disabled={loginLoading}
-                    className="w-full bg-[#064E3B] hover:bg-emerald-950 text-white font-extrabold py-3 rounded-xl shadow-md transition flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                    className="vision-btn-primary w-full text-white font-extrabold py-3 rounded-xl flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50"
                   >
                     <span>{loginLoading ? 'Authenticating...' : 'Sign In to Portal'}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -583,44 +603,6 @@ export default function PartnersHomePage() {
                       <ArrowRight className="w-3 h-3 ml-0.5 inline" />
                     </Link>
                   </div>
-
-                  {/* Quick Demo Fill Shortcut (Development / Testing Only) */}
-                  {process.env.NODE_ENV !== 'production' && (
-                    <div className="pt-3 border-t border-slate-100 space-y-2">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider text-center">
-                        Quick Fill Approved Test Accounts (Dev Only)
-                      </p>
-                      <div className="grid grid-cols-1 gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDemoFill('MBM-SHP-834001-23', 'MBM#Test001@2026')}
-                          className="w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-slate-700 text-[11px] transition flex items-center justify-between group cursor-pointer"
-                        >
-                          <div>
-                            <span className="font-bold text-slate-900 group-hover:text-emerald-800">Test Store (Prop: RAJ)</span>
-                            <span className="text-slate-500 block text-[10px]">ID: MBM-SHP-834001-23 • Pwd: MBM#Test001@2026</span>
-                          </div>
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
-                            Fill
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDemoFill('MBM-SHP-834006-03', 'MBM#Chot834@2026')}
-                          className="w-full text-left p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200 text-slate-700 text-[11px] transition flex items-center justify-between group cursor-pointer"
-                        >
-                          <div>
-                            <span className="font-bold text-slate-900 group-hover:text-emerald-800">Chotanagpur Tribal Hub</span>
-                            <span className="text-slate-500 block text-[10px]">ID: MBM-SHP-834006-03</span>
-                          </div>
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md">
-                            Fill
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </form>
 
               </div>

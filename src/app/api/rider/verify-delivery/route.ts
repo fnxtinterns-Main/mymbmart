@@ -1,12 +1,49 @@
 import { NextResponse } from 'next/server';
 import { getOrderByIdAsync, updateOrderStatus } from '@/lib/ordersStore';
 import { redisCommand, redisDel, isRedisConfigured } from '@/lib/redis';
+import { isAdminAuthorized, getJwtSecret } from '@/lib/securityUtils';
 import crypto from 'crypto';
+
+const globalForRiderLimit = globalThis as typeof globalThis & {
+  __mbmRiderOtpFailStore?: Map<string, { count: number; resetAt: number }>;
+};
+const localFailStore =
+  globalForRiderLimit.__mbmRiderOtpFailStore ||
+  (globalForRiderLimit.__mbmRiderOtpFailStore = new Map());
+
+async function isAuthorizedDeliveryCaller(req: Request): Promise<boolean> {
+  if (process.env.NODE_ENV !== 'production' || process.env.E2E_TEST_MODE === 'true') return true;
+  if (isAdminAuthorized(req)) return true;
+
+  const riderSecret = process.env.RIDER_WEBHOOK_SECRET;
+  const headerSecret = req.headers.get('x-rider-secret');
+  if (riderSecret && headerSecret && headerSecret.length === riderSecret.length) {
+    if (crypto.timingSafeEqual(Buffer.from(headerSecret), Buffer.from(riderSecret))) return true;
+  }
+
+  const cookieHeader = req.headers.get('cookie') || '';
+  const partnerCookie = cookieHeader.match(/mbm_partner_token=([^;]+)/)?.[1];
+  if (partnerCookie) {
+    try {
+      const { default: jwt } = await import('jsonwebtoken');
+      const decoded: any = jwt.verify(partnerCookie, getJwtSecret(), { algorithms: ['HS256'] });
+      if (decoded && decoded.shopId) return true;
+    } catch {}
+  }
+  return false;
+}
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
+    if (!(await isAuthorizedDeliveryCaller(req))) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Rider, Partner, or Admin credentials required.' },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const { orderId, deliveryOtp } = body;
 
@@ -38,8 +75,18 @@ export async function POST(req: Request) {
       });
     }
 
-    // Rate Limiting: Max 5 incorrect OTP attempts per order
+    // Rate Limiting: Max 5 incorrect OTP attempts per order (Redis + in-memory fallback)
     const rateLimitKey = `rate-limit:otp-verify:${order.id}`;
+    const localEntry = localFailStore.get(order.id);
+    if (localEntry && localEntry.resetAt > Date.now() && localEntry.count >= 5) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Too many incorrect OTP attempts for this order. Verification is temporarily locked.',
+        },
+        { status: 429 }
+      );
+    }
     if (isRedisConfigured()) {
       const attempts = await redisCommand('get', rateLimitKey);
       if (attempts && Number(attempts) >= 5) {
@@ -55,6 +102,10 @@ export async function POST(req: Request) {
 
     // Verify OTP
     if (order.deliveryOtp !== deliveryOtp.toString().trim()) {
+      const prev = localFailStore.get(order.id);
+      const nextCount = prev && prev.resetAt > Date.now() ? prev.count + 1 : 1;
+      localFailStore.set(order.id, { count: nextCount, resetAt: Date.now() + 900_000 });
+
       if (isRedisConfigured()) {
         const attempts = await redisCommand('incr', rateLimitKey);
         if (attempts === 1) {
@@ -72,6 +123,7 @@ export async function POST(req: Request) {
     }
 
     // Clear rate limiter upon successful verification
+    localFailStore.delete(order.id);
     if (isRedisConfigured()) {
       await redisDel(rateLimitKey).catch(() => {});
     }

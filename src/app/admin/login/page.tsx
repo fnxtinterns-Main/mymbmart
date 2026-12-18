@@ -3,11 +3,13 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ShieldCheck, Lock, Eye, EyeOff, ArrowRight, AlertCircle, KeyRound } from 'lucide-react';
+import { ShieldCheck, Lock, Eye, EyeOff, ArrowRight, AlertCircle, KeyRound, Sun, Moon } from 'lucide-react';
 import FallingLeaves from '@/components/FallingLeaves';
+import { useVisionTheme } from '@/components/visionos/VisionThemeProvider';
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const { isDark, toggleTheme } = useVisionTheme();
   const [email, setEmail] = useState('');
   const [passcode, setPasscode] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -47,7 +49,7 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAF9] text-[#0F172A] flex flex-col justify-between relative overflow-hidden selection:bg-emerald-500/25 selection:text-emerald-900">
+    <div className="min-h-screen flex flex-col justify-between relative overflow-hidden selection:bg-emerald-500/25">
       
       {/* Ambient background glow orbs (Emerald & Mint Aesthetic) */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
@@ -79,12 +81,23 @@ export default function AdminLoginPage() {
           </div>
         </div>
 
-        <Link
-          href="/"
-          className="text-xs font-semibold text-slate-600 hover:text-[#064E3B] transition flex items-center space-x-1"
-        >
-          <span>← Back to Customer Website</span>
-        </Link>
+        <div className="flex items-center space-x-3">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle Light or Dark Theme"
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="p-2 rounded-xl bg-slate-100 hover:bg-emerald-500/15 border border-slate-200 transition cursor-pointer"
+          >
+            {isDark ? <Moon className="w-4 h-4 text-emerald-400" /> : <Sun className="w-4 h-4 text-amber-600" />}
+          </button>
+          <Link
+            href="/"
+            className="text-xs font-semibold text-slate-600 hover:text-[#064E3B] transition flex items-center space-x-1"
+          >
+            <span>← Back to Customer Website</span>
+          </Link>
+        </div>
       </header>
 
       {/* Main Login Card */}

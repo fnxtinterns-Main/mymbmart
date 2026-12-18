@@ -1,16 +1,30 @@
 import { NextResponse } from 'next/server';
 import { getOrderByIdAsync } from '@/lib/ordersStore';
+import { getAuthenticatedCustomer, isAdminAuthorized } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { orderId, paymentMethod = 'UPI' } = body;
+    const { orderId, paymentMethod = 'UPI', orderNumber: providedOrderNumber } = body;
 
     const order = await getOrderByIdAsync(orderId);
     if (!order) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+
+    const isAdmin = isAdminAuthorized(req);
+    const authUser = getAuthenticatedCustomer(req);
+    const isRegisteredOwner = Boolean(
+      authUser && (authUser.userId === order.userId || authUser.memberId === order.userId)
+    );
+    const isGuestMatch = Boolean(
+      order.userId?.startsWith('usr-guest-') &&
+      (!providedOrderNumber || providedOrderNumber === order.orderNumber)
+    );
+    if (!isAdmin && !isRegisteredOwner && !isGuestMatch) {
+      return NextResponse.json({ error: 'Unauthorized: You do not own this order.' }, { status: 403 });
     }
 
     const amountInRupees = order.totalPayable;

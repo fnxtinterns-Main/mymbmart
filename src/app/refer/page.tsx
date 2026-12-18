@@ -1,22 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
 import { ReferAndEarn } from '@/components/ReferAndEarn';
 import { PromoterTeamView } from '@/components/PromoterTeamView';
 import { CartDrawer } from '@/components/CartDrawer';
-import { AuthModal } from '@/components/AuthModal';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Footer } from '@/components/Footer';
-import { initialUser, initialWallet } from '@/lib/data';
+import { initialUser } from '@/lib/data';
 import { CartItem, UserProfile } from '@/lib/types';
 import { getStoredUserSession } from '@/lib/userSession';
 import { Sparkles, Users, ShieldCheck } from 'lucide-react';
 
 export default function ReferPage() {
+  const router = useRouter();
   const [user, setUser] = useState<UserProfile>(initialUser);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
   React.useEffect(() => {
@@ -43,7 +43,6 @@ export default function ReferPage() {
         isLoggedIn={isUserLoggedIn}
         cartCount={cartItems.reduce((acc, i) => acc + i.quantity, 0)}
         onOpenCart={() => setIsCartOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
       />
 
       <main className="flex-1 py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full space-y-8">
@@ -65,7 +64,7 @@ export default function ReferPage() {
             <ReferAndEarn 
               user={user} 
               isLoggedIn={isUserLoggedIn} 
-              onOpenAuth={() => setIsAuthOpen(true)} 
+              onOpenAuth={() => router.push('/login')} 
             />
             <PromoterTeamView />
           </div>
@@ -116,14 +115,8 @@ export default function ReferPage() {
         onUpdateQuantity={() => {}}
         onRemoveItem={() => {}}
         onClearCart={() => {}}
-        walletBalance={initialWallet.balance}
+        walletBalance={0}
         onOrderSuccess={() => {}}
-      />
-
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        onLoginSuccess={(u) => setUser((p) => ({ ...p, ...u }))}
       />
 
       <MobileBottomNav

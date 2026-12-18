@@ -23,7 +23,7 @@ export default function CheckoutPage() {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [walletBalance, setWalletBalance] = useState<number>(0);
   const [applyCredits, setApplyCredits] = useState(false);
-  const [deliveryAddress, setDeliveryAddress] = useState('Main Road, Ranchi Central, Jharkhand - 834001');
+  const [deliveryAddress, setDeliveryAddress] = useState('');
   const [paymentMode, setPaymentMode] = useState<'PHONEPE_UPI' | 'COD'>('PHONEPE_UPI');
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
 
@@ -39,6 +39,14 @@ export default function CheckoutPage() {
         }
       } else {
         setCartItems([]);
+      }
+
+      const savedLoc = localStorage.getItem('mbm_customer_location');
+      if (savedLoc) {
+        const parsedLoc = JSON.parse(savedLoc);
+        if (parsedLoc?.address) {
+          setDeliveryAddress(parsedLoc.pincode ? `${parsedLoc.address} - ${parsedLoc.pincode}` : parsedLoc.address);
+        }
       }
 
       const session = getStoredUserSession();

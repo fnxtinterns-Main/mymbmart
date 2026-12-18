@@ -4,11 +4,10 @@ import React, { useState } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { StoreCatalog } from '@/components/StoreCatalog';
 import { CartDrawer } from '@/components/CartDrawer';
-import { AuthModal } from '@/components/AuthModal';
 import { OrderTrackingModal } from '@/components/OrderTrackingModal';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Footer } from '@/components/Footer';
-import { initialUser, initialWallet } from '@/lib/data';
+import { initialUser } from '@/lib/data';
 import { CartItem, ProductItem, UserProfile } from '@/lib/types';
 import { OrderRecord } from '@/lib/ordersStore';
 import { getStoredUserSession } from '@/lib/userSession';
@@ -17,7 +16,6 @@ export default function ShopPage() {
   const [user, setUser] = useState<UserProfile>(initialUser);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [activeOrder, setActiveOrder] = useState<OrderRecord | null>(null);
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
   const [catalogProducts, setCatalogProducts] = useState<ProductItem[]>([]);
@@ -103,7 +101,6 @@ export default function ShopPage() {
         isLoggedIn={Boolean(user.phone || user.email)}
         cartCount={cartItems.reduce((acc, i) => acc + i.quantity, 0)}
         onOpenCart={() => setIsCartOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
       />
 
       <main className="flex-1 pb-16">
@@ -122,14 +119,8 @@ export default function ShopPage() {
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={handleRemoveItem}
         onClearCart={() => setCartItems([])}
-        walletBalance={initialWallet.balance}
+        walletBalance={0}
         onOrderSuccess={handleOrderSuccess}
-      />
-
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        onLoginSuccess={(u) => setUser((p) => ({ ...p, ...u }))}
       />
 
       {/* Phase 6: Live Order Tracking & Dispatch Modal */}

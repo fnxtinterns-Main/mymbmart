@@ -2,14 +2,14 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
 import { CartDrawer } from '@/components/CartDrawer';
-import { AuthModal } from '@/components/AuthModal';
 import { WithdrawModal } from '@/components/WithdrawModal';
 import { SmartChainExplorerModal } from '@/components/SmartChainExplorerModal';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
 import { Footer } from '@/components/Footer';
-import { initialUser, initialWallet, initialTransactions } from '@/lib/data';
+import { initialUser } from '@/lib/data';
 import { CartItem, Transaction, UserProfile, WalletState } from '@/lib/types';
 import { getStoredUserSession } from '@/lib/userSession';
 import { 
@@ -26,12 +26,22 @@ import {
   ShieldCheck
 } from 'lucide-react';
 
+const EMPTY_WALLET: WalletState = {
+  balance: 0,
+  totalSavings: 0,
+  actualCashback: 0,
+  walletCredits: 0,
+  referralRewards: 0,
+  lifetimeEarned: 0,
+  pendingWithdrawals: 0,
+};
+
 export default function SavingsPage() {
+  const router = useRouter();
   const [user, setUser] = useState<UserProfile>(initialUser);
-  const [wallet, setWallet] = useState<WalletState>(initialWallet);
-  const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
+  const [wallet, setWallet] = useState<WalletState>(EMPTY_WALLET);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isWithdrawOpen, setIsWithdrawOpen] = useState(false);
   const [isExplorerOpen, setIsExplorerOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
@@ -83,7 +93,6 @@ export default function SavingsPage() {
         isLoggedIn={Boolean(user.phone || user.email)}
         cartCount={cartItems.reduce((acc, i) => acc + i.quantity, 0)}
         onOpenCart={() => setIsCartOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
       />
 
       <main className="flex-1 py-8 sm:py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full space-y-8">
@@ -364,7 +373,7 @@ export default function SavingsPage() {
               </ul>
 
               <button
-                onClick={() => setIsAuthOpen(true)}
+                onClick={() => router.push('/register')}
                 className="w-full bg-brand-orange hover:bg-brand-orange-hover text-white font-extrabold py-3.5 px-4 rounded-2xl shadow-md transition text-xs sm:text-sm flex items-center justify-center space-x-1.5"
               >
                 <span>Join Plus Free</span>
@@ -433,12 +442,6 @@ export default function SavingsPage() {
         onClearCart={() => {}}
         walletBalance={wallet.balance}
         onOrderSuccess={() => {}}
-      />
-
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        onLoginSuccess={(u) => setUser((p) => ({ ...p, ...u }))}
       />
 
       <WithdrawModal

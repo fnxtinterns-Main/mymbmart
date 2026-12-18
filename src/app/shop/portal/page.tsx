@@ -33,8 +33,11 @@ import {
   Volume2,
   VolumeX,
   X,
-  Megaphone
+  Megaphone,
+  Sun,
+  Moon
 } from 'lucide-react';
+import { useVisionTheme } from '@/components/visionos/VisionThemeProvider';
 import { PartnerAdvertisementsTab } from '@/components/shop/PartnerAdvertisementsTab';
 import { Footer } from '@/components/Footer';
 import type { CsvProductRow } from '@/lib/shopPartnerStore';
@@ -43,6 +46,7 @@ import { generateShopReportCsv, triggerCsvDownload } from '@/lib/reportGenerator
 
 export default function ShopPartnerPortalPage() {
   const router = useRouter();
+  const { isDark, toggleTheme } = useVisionTheme();
   const [partner, setPartner] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -831,17 +835,6 @@ export default function ShopPartnerPortalPage() {
     }
   };
 
-  // Load sample demo CSV directly
-  const handleLoadSampleCsv = async () => {
-    try {
-      const res = await fetch('/api/v1/shop/template-csv');
-      const text = await res.text();
-      processCsvText(text);
-    } catch (e: any) {
-      alert('Error fetching sample template: ' + e.message);
-    }
-  };
-
   // Publish products to live storefront catalog
   const handlePublishProducts = async () => {
     if (!partner || parsedRows.length === 0) return;
@@ -1117,6 +1110,16 @@ export default function ShopPartnerPortalPage() {
                 <span className="hidden sm:inline">View Live Storefront</span>
                 <span className="sm:hidden">Storefront</span>
               </Link>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label="Toggle Light or Dark Theme"
+                title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                className="p-2 rounded-[0.75rem] bg-slate-100 hover:bg-emerald-500/15 border border-slate-200 transition cursor-pointer"
+              >
+                {isDark ? <Moon className="w-4 h-4 text-emerald-400" /> : <Sun className="w-4 h-4 text-amber-600" />}
+              </button>
 
               <button
                 onClick={handleLogout}
@@ -2097,15 +2100,6 @@ export default function ShopPartnerPortalPage() {
                       <Download className="w-4 h-4 text-slate-600" />
                       <span>Download CSV Template</span>
                     </a>
-
-                    <button
-                      type="button"
-                      onClick={handleLoadSampleCsv}
-                      className="bg-emerald-50 hover:bg-emerald-100 text-[#064E3B] px-4 py-2.5 rounded-2xl text-xs font-bold transition flex items-center space-x-1.5 border border-emerald-200 cursor-pointer"
-                    >
-                      <Sparkles className="w-4 h-4 text-emerald-600" />
-                      <span>Load 6 Demo FMCG Items</span>
-                    </button>
                   </div>
                 </div>
 

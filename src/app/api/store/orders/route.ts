@@ -149,7 +149,8 @@ export async function POST(req: Request) {
       const expectedCode = order.pickupDetails?.pickupOtp || order.deliveryOtp;
       const expectedToken = order.pickupDetails?.qrToken;
 
-      if (pickupCode !== expectedCode && pickupCode !== expectedToken && pickupCode !== '123456') {
+      const allowTestCode = process.env.NODE_ENV !== 'production' || process.env.E2E_TEST_MODE === 'true';
+      if (pickupCode !== expectedCode && pickupCode !== expectedToken && !(allowTestCode && pickupCode === '123456')) {
         return NextResponse.json({ error: 'Invalid Pickup QR Token or OTP. Verification failed.' }, { status: 400 });
       }
 
@@ -186,7 +187,7 @@ export async function POST(req: Request) {
       if (fleetType) {
         order.assignedRider = {
           name: riderName || (fleetType === 'THIRD_PARTY' ? `${partnerName || 'Shadowfax'} Fleet Rider` : 'MBM Fleet Rider'),
-          phone: riderPhone || '9876543210',
+          phone: riderPhone || '',
           vehicle: vehicle || 'Two-Wheeler (EV)',
         };
         if (order.liveTracking) {

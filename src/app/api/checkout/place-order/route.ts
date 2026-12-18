@@ -14,11 +14,11 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { 
       items = [], 
-      deliveryAddress = 'Main Road, Ranchi Central - 834001', 
-      pincode = '834001',
+      deliveryAddress = '', 
+      pincode = '',
       paymentMethod = 'UPI',
       useWalletCredits = false,
-      userWalletBalance = 350,
+      userWalletBalance = 0,
       customerName = 'Customer',
       customerPhone = '',
     } = body;
@@ -107,7 +107,6 @@ export async function POST(req: Request) {
     if (userCookieMatch) {
       try {
         const parsedUser = JSON.parse(decodeURIComponent(userCookieMatch[1]));
-        if (!isSessionValid && parsedUser.id) authenticatedUserId = parsedUser.id;
         if (parsedUser.name && parsedUser.name !== 'Guest User') {
           realCustomerName = parsedUser.name;
         }
@@ -278,7 +277,7 @@ export async function POST(req: Request) {
           where: {
             OR: [
               { id: newOrder.userId },
-              { phone: newOrder.userPhone }
+              ...(newOrder.userPhone ? [{ phone: newOrder.userPhone }] : []),
             ]
           }
         });

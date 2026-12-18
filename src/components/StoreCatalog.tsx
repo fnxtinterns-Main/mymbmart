@@ -51,7 +51,7 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
 }) => {
   const [selectedFilter, setSelectedFilter] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [locationName, setLocationName] = useState<string>('Ranchi Central, Main Road (834001)');
+  const [locationName, setLocationName] = useState<string>('Select Delivery Location');
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [tempLocation, setTempLocation] = useState('');
   const [isDetecting, setIsDetecting] = useState(false);
@@ -61,12 +61,11 @@ export const StoreCatalog: React.FC<StoreCatalogProps> = ({
   const [nearestStore, setNearestStore] = useState<NearbyStoreItem | null>(null);
   const [blockedStoreNames, setBlockedStoreNames] = useState<string[]>([]);
   const [hubInfo, setHubInfo] = useState<HubInfo>({
-    name: 'MegaBachatMart Ranchi Central Dark Store',
-    city: 'Ranchi',
+    name: 'MegaBachatMart Local Hub',
+    city: '',
     deliveryEtaMins: 25,
     minOrderFreeDelivery: 199,
     status: 'OPEN',
-    distanceKm: 2.8,
   });
 
   // Deep-link query param synchronization (?cat=... or ?q=... or ?store=...)

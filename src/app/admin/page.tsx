@@ -37,8 +37,11 @@ import {
   Compass,
   Rocket,
   UserCheck,
-  Megaphone
+  Megaphone,
+  Sun,
+  Moon
 } from 'lucide-react';
+import { useVisionTheme } from '@/components/visionos/VisionThemeProvider';
 import { RoutingAdminTab } from '@/components/RoutingAdminTab';
 import { PilotPlaybookTab } from '@/components/PilotPlaybookTab';
 import { MerchantOnboardingTab } from '@/components/admin/MerchantOnboardingTab';
@@ -101,6 +104,7 @@ type AdminTab = (typeof VALID_ADMIN_TABS)[number];
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const { isDark, toggleTheme } = useVisionTheme();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   
@@ -856,6 +860,16 @@ export default function AdminDashboardPage() {
               title="Refresh Live Data"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-[#16A34A]' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle Light or Dark Theme"
+              title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="p-2 rounded-xl bg-slate-100 hover:bg-emerald-500/15 border border-slate-200 transition cursor-pointer"
+            >
+              {isDark ? <Moon className="w-4 h-4 text-emerald-400" /> : <Sun className="w-4 h-4 text-amber-600" />}
             </button>
 
             {/* Notification Bell */}

@@ -7,7 +7,7 @@ import { ShieldCheck } from 'lucide-react';
 
 export const Footer: React.FC = () => {
   return (
-    <footer className="bg-brand-forest text-emerald-100 pt-12 pb-24 lg:pb-12 border-t border-emerald-800">
+    <footer className="bg-[#060d0b]/90 backdrop-blur-2xl text-emerald-100 pt-12 pb-24 lg:pb-12 border-t border-white/10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         
         {/* Top Grid */}

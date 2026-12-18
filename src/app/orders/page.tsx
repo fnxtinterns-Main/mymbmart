@@ -7,7 +7,6 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { OrderTrackingModal } from '@/components/OrderTrackingModal';
 import { CartDrawer } from '@/components/CartDrawer';
-import { AuthModal } from '@/components/AuthModal';
 import { getStoredUserSession } from '@/lib/userSession';
 import { OrderRecord } from '@/lib/ordersStore';
 import { UserProfile, CartItem } from '@/lib/types';
@@ -29,18 +28,24 @@ export default function CustomerOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<OrderRecord | null>(null);
   const [isTrackingOpen, setIsTrackingOpen] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
-  const [savedAddresses] = useState<Array<{ id: string; label: string; address: string; isDefault: boolean }>>([
-    {
-      id: 'addr-default',
-      label: 'Home (Default)',
-      address: 'Main Road, Ranchi Central, Jharkhand - 834001',
-      isDefault: true,
-    },
-  ]);
+  const [savedAddresses, setSavedAddresses] = useState<Array<{ id: string; label: string; address: string; isDefault: boolean }>>([]);
 
   useEffect(() => {
+    try {
+      const locRaw = localStorage.getItem('mbm_customer_location');
+      if (locRaw) {
+        const loc = JSON.parse(locRaw);
+        if (loc?.fullAddress) {
+          setSavedAddresses([{
+            id: 'addr-saved',
+            label: 'Saved Delivery Address',
+            address: `${loc.fullAddress}${loc.pincode ? ` - ${loc.pincode}` : ''}`,
+            isDefault: true,
+          }]);
+        }
+      }
+    } catch {}
     // 1. Hydrate user session
     const session = getStoredUserSession();
     if (session.user) {
@@ -180,7 +185,6 @@ export default function CustomerOrdersPage() {
         isLoggedIn={Boolean(user)}
         cartCount={cartItems.reduce((acc, i) => acc + i.quantity, 0)}
         onOpenCart={() => setIsCartOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
       />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
@@ -554,12 +558,6 @@ export default function CustomerOrdersPage() {
           setOrders((prev) => [order, ...prev]);
           handleOpenTracking(order);
         }}
-      />
-
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        onLoginSuccess={(newUser) => setUser((prev) => ({ ...(prev || ({} as UserProfile)), ...newUser } as UserProfile))}
       />
 
       <Footer />

@@ -19,10 +19,13 @@ import {
   LogOut,
   Building2,
   Package,
-  User
+  User,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { UserProfile } from '@/lib/types';
 import { getStoredUserSession, clearUserSession } from '@/lib/userSession';
+import { useVisionTheme } from '@/components/visionos/VisionThemeProvider';
 
 interface NavbarProps {
   user?: UserProfile | null;
@@ -42,6 +45,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const pathname = usePathname();
   const router = useRouter();
+  const { isDark, toggleTheme } = useVisionTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdown, setUserDropdown] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -213,19 +217,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-[70] bg-white/95 backdrop-blur-md border-b-[1px] border-emerald-100/80 shadow-xs w-full max-w-full overflow-visible">
-      <div className="w-[100%] max-w-[100%] px-[3%] sm:px-[5%]">
-        <div className="flex items-center justify-between h-[4rem] sm:h-[5rem] lg:h-[5.5rem] gap-[0.5rem] sm:gap-[1rem] lg:gap-[1.5rem] min-w-0">
+    <header className="sticky top-0 z-[70] px-2.5 sm:px-5 pt-2.5 pb-1.5 w-full max-w-full overflow-visible">
+      <div className="glass-pill rounded-2xl w-[100%] max-w-[100%] px-3 sm:px-5">
+        <div className="flex items-center justify-between h-[3.75rem] sm:h-[4.5rem] lg:h-[5rem] gap-[0.5rem] sm:gap-[1rem] lg:gap-[1.5rem] min-w-0">
           
           {/* Logo & Brand Identity in Left Corner */}
           <Link href="/" className="flex items-center space-x-[0.5rem] shrink-0 group" aria-label="MegaBachatMart Home">
-            <div className="relative w-[9.5rem] sm:w-[13.5rem] md:w-[16rem] lg:w-[19rem] h-[2.5rem] sm:h-[3.25rem] md:h-[3.75rem]">
+            <div className="relative w-[9.5rem] sm:w-[13.5rem] md:w-[16rem] lg:w-[19rem] h-[2.5rem] sm:h-[3.25rem] md:h-[3.75rem] rounded-xl bg-[#f4f1ea] px-2 py-1 shadow-xs">
               <Image
                 src="/images/LOgo.jpeg"
                 alt="MegaBachatMart"
                 fill
                 priority
-                className="object-contain object-left group-hover:scale-102 transition-transform"
+                className="object-contain object-center group-hover:scale-102 transition-transform"
               />
             </div>
           </Link>
@@ -240,7 +244,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search for Rice, Oil, Dal, Masala..."
-              className="w-full bg-slate-50 border border-slate-200 hover:border-emerald-400 focus:border-brand-green focus:bg-white text-xs sm:text-sm text-slate-800 rounded-full pl-4 pr-11 py-2 sm:py-2.5 transition-all outline-hidden shadow-2xs placeholder:text-slate-400"
+              className="glass-input w-full text-xs sm:text-sm rounded-full pl-4 pr-11 py-2 sm:py-2.5"
             />
             <button
               type="submit"
@@ -275,7 +279,18 @@ export const Navbar: React.FC<NavbarProps> = ({
               })}
             </nav>
 
-            <div className="h-6 w-px bg-slate-200 hidden lg:block mx-1" aria-hidden="true" />
+            <div className="h-6 w-px bg-slate-200 dark:bg-white/15 hidden lg:block mx-1" aria-hidden="true" />
+
+            {/* Dark Glass <-> Off-White Theme Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle Dark or Off-White Glass Theme"
+              className="p-2 rounded-full dark:bg-white/5 bg-stone-900/[0.06] hover:bg-emerald-500/15 border dark:border-white/10 border-stone-900/10 transition cursor-pointer"
+              title={isDark ? 'Switch to Off-White Glass' : 'Switch to Dark Glass'}
+            >
+              {isDark ? <Moon className="w-4 h-4 text-emerald-400" /> : <Sun className="w-4 h-4 text-amber-600" />}
+            </button>
             
             {/* Notification Bell with Floating Dropdown */}
             <div className="relative" ref={notifRef}>
@@ -459,7 +474,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                     <div className="border-t border-slate-100 mt-1 pt-1 space-y-1">
                       <button
-                        onClick={() => { if (onOpenAuth) { onOpenAuth(); } else { router.push('/login'); } setUserDropdown(false); }}
+                        onClick={() => { setUserDropdown(false); router.push('/login'); }}
                         className="w-full text-left px-4 py-2 text-xs text-slate-600 font-medium hover:bg-slate-50 flex items-center space-x-2"
                       >
                         <LogIn className="w-3.5 h-3.5" />
@@ -484,7 +499,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             ) : (
               <button
-                onClick={onOpenAuth || (() => router.push('/login'))}
+                onClick={() => router.push('/login')}
                 data-testid="signin-button"
                 className="flex items-center space-x-1.5 bg-brand-orange hover:bg-brand-orange-hover text-white text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 sm:py-2.5 rounded-full shadow-md shadow-orange-500/20 transition active:scale-95 cursor-pointer"
               >

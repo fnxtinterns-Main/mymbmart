@@ -24,6 +24,7 @@ export async function POST(req: Request) {
     const isCallerAdmin = isAdminAuthorized(req);
     const authUser = getAuthenticatedCustomer(req);
     const callerUserId = authUser?.userId || authUser?.memberId || authUser?.phone || null;
+    const callerPhone = (authUser?.phone || '').replace(/\D/g, '').slice(-10);
 
     const cleanPhone = (phone || '').replace(/\D/g, '');
     const orderPhone = (order.userPhone || (order as any).customerPhone || '').replace(/\D/g, '');
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
 
     const isOwner = Boolean(
       (callerUserId && order.userId === callerUserId) ||
-      (callerUserId && orderPhone && callerUserId.replace(/\D/g, '').slice(-10) === orderPhone.slice(-10)) ||
+      (callerPhone && orderPhone && callerPhone === orderPhone.slice(-10)) ||
       isGuestVerified
     );
 

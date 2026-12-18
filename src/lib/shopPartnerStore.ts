@@ -106,8 +106,9 @@ export interface IngestionResult {
   products: ProductItem[];
 }
 
-// Initial realistic seed applications for Ranchi Central
-const INITIAL_APPLICATIONS: ShopApplication[] = [
+// Seed applications (only populated in E2E/unit test mode, empty in production)
+const IS_TEST_SEED = process.env.E2E_TEST_MODE === 'true' || process.env.NODE_ENV === 'test';
+const INITIAL_APPLICATIONS: ShopApplication[] = IS_TEST_SEED ? [
   {
     id: 'app-rch-083',
     applicationNumber: 'APP-RCH-2026-083',
@@ -184,9 +185,9 @@ const INITIAL_APPLICATIONS: ShopApplication[] = [
       portalUrl: '/shop/login',
     },
   },
-];
+] : [];
 
-const INITIAL_ACCOUNTS: ShopPartnerAccount[] = [
+const INITIAL_ACCOUNTS: ShopPartnerAccount[] = IS_TEST_SEED ? [
   {
     shopId: 'MBM-SHP-834001-23',
     applicationId: 'app-rch-083',
@@ -225,7 +226,7 @@ const INITIAL_ACCOUNTS: ShopPartnerAccount[] = [
     totalOrdersFulfilled: 14,
     rating: 4.9,
   },
-];
+] : [];
 
 class ShopPartnerStore {
   public applications: ShopApplication[] = [...INITIAL_APPLICATIONS];

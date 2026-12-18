@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { initialWallet, initialTransactions, monthlySavings } from '@/lib/data';
 import { getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
@@ -7,12 +6,15 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   try {
     const authUser = getAuthenticatedCustomer(req);
-    let currentBalance = initialWallet.balance;
-    let actualCashback = initialWallet.actualCashback;
-    let referralRewards = initialWallet.referralRewards;
-    let totalSavings = initialWallet.totalSavings;
-    let walletCredits = initialWallet.walletCredits;
-    let lifetimeEarned = initialWallet.lifetimeEarned;
+    if (!authUser) {
+      return NextResponse.json({ error: 'Unauthorized. Valid customer session required.' }, { status: 401 });
+    }
+    let currentBalance = 0;
+    let actualCashback = 0;
+    let referralRewards = 0;
+    let totalSavings = 0;
+    let walletCredits = 0;
+    let lifetimeEarned = 0;
     let ledgerEntries: any[] = [];
 
     if (process.env.DATABASE_URL && authUser) {
@@ -75,14 +77,6 @@ export async function GET(req: Request) {
       }
     }
 
-    if (ledgerEntries.length === 0) {
-      ledgerEntries = initialTransactions.map((tx) => ({
-        ...tx,
-        isAuditVerified: true,
-        blockchainProof: `https://explorer.mymbmart.com/tx/${tx.smartChainHash}`,
-      }));
-    }
-
     return NextResponse.json({
       success: true,
       wallet: {
@@ -121,7 +115,7 @@ export async function GET(req: Request) {
           color: '#064E3B',
         }
       ],
-      monthlyTrend: monthlySavings,
+      monthlyTrend: [],
       ledgerEntries,
       complianceNotice: 'MegaBachatMart operates a closed-loop digital reward wallet in compliance with RBI PPI master directions. Wallet rewards can be used towards purchases on mymbmart.com.',
     });

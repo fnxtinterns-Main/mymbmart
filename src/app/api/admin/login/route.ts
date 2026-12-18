@@ -1,10 +1,17 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getJwtSecret } from '@/lib/securityUtils';
+import { redisCommand, redisDel, isRedisConfigured } from '@/lib/redis';
 
 export const dynamic = 'force-dynamic';
 
 let isDotenvAttempted = false;
+const globalForAdminRateLimit = globalThis as typeof globalThis & {
+  __mbmAdminLoginFails?: Map<string, { count: number; resetAt: number }>;
+};
+const localAdminFails =
+  globalForAdminRateLimit.__mbmAdminLoginFails ||
+  (globalForAdminRateLimit.__mbmAdminLoginFails = new Map());
 
 export async function POST(req: Request) {
   try {
@@ -23,6 +30,26 @@ export async function POST(req: Request) {
     const { email, passcode } = await req.json();
     const cleanEmail = (email || '').toString().trim().toLowerCase();
     const cleanPass = (passcode || '').toString().trim();
+    const clientIp = (req.headers.get('x-forwarded-for') || 'unknown').split(',')[0].trim();
+    const limitId = `${clientIp}:${cleanEmail || 'anon'}`;
+    const redisKey = `rate-limit:admin-login:${limitId}`;
+
+    const memEntry = localAdminFails.get(limitId);
+    if (memEntry && memEntry.resetAt > Date.now() && memEntry.count >= 5) {
+      return NextResponse.json(
+        { success: false, error: 'Too many failed admin login attempts. Please wait 15 minutes.' },
+        { status: 429 }
+      );
+    }
+    if (isRedisConfigured()) {
+      const attempts = await redisCommand('get', redisKey).catch(() => null);
+      if (attempts && Number(attempts) >= 5) {
+        return NextResponse.json(
+          { success: false, error: 'Too many failed admin login attempts. Please wait 15 minutes.' },
+          { status: 429 }
+        );
+      }
+    }
 
     const envAdminEmail = (process.env.ADMIN_EMAIL || '').toLowerCase().trim();
     const envAdminPin = (process.env.ADMIN_PIN || '').trim();
@@ -40,11 +67,21 @@ export async function POST(req: Request) {
     const isAuthorized = matchEmail && matchPass;
 
     if (!isAuthorized) {
+      const prev = localAdminFails.get(limitId);
+      const nextCount = prev && prev.resetAt > Date.now() ? prev.count + 1 : 1;
+      localAdminFails.set(limitId, { count: nextCount, resetAt: Date.now() + 900_000 });
+      if (isRedisConfigured()) {
+        const count = await redisCommand('incr', redisKey).catch(() => null);
+        if (count === 1) await redisCommand('expire', redisKey, 900).catch(() => {});
+      }
       return NextResponse.json(
         { success: false, error: 'Invalid Administrator Email or Security Passcode. Access denied.' },
         { status: 401 }
       );
     }
+
+    localAdminFails.delete(limitId);
+    if (isRedisConfigured()) await redisDel(redisKey).catch(() => {});
 
     const { default: jwt } = await import('jsonwebtoken');
     const adminToken = jwt.sign(

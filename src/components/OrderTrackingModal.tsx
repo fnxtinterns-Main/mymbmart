@@ -8,7 +8,6 @@ import {
   Zap, 
   ShieldCheck, 
   Sparkles, 
-  PackageCheck, 
   Bike
 } from 'lucide-react';
 import { OrderRecord } from '@/lib/ordersStore';
@@ -27,89 +26,13 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   onOrderUpdated,
 }) => {
   const [currentOrder, setCurrentOrder] = useState<OrderRecord | null>(order);
-  const [isSimulating, setIsSimulating] = useState(false);
-  const [simulatorMessage, setSimulatorMessage] = useState('');
-  const [riderInputOtp, setRiderInputOtp] = useState('');
-  const [proofHash, setProofHash] = useState<string | null>(null);
+  const [proofHash] = useState<string | null>(null);
 
   React.useEffect(() => {
     setCurrentOrder(order);
   }, [order]);
 
   if (!isOpen || !currentOrder) return null;
-
-  // Simulate Store Manager Packing
-  const handleSimulatePack = async () => {
-    setIsSimulating(true);
-    setSimulatorMessage('');
-    try {
-      const res = await fetch('/api/store/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: currentOrder.id, action: 'PACK' }),
-      });
-      const data = await res.json();
-      setIsSimulating(false);
-      if (data.success && data.order) {
-        setCurrentOrder(data.order);
-        if (onOrderUpdated) onOrderUpdated(data.order);
-        setSimulatorMessage('Store Manager packed the items! Ready for rider dispatch.');
-      }
-    } catch {
-      setIsSimulating(false);
-    }
-  };
-
-  // Simulate Rider Dispatch
-  const handleSimulateDispatch = async () => {
-    setIsSimulating(true);
-    setSimulatorMessage('');
-    try {
-      const res = await fetch('/api/store/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orderId: currentOrder.id, action: 'DISPATCH' }),
-      });
-      const data = await res.json();
-      setIsSimulating(false);
-      if (data.success && data.order) {
-        setCurrentOrder(data.order);
-        if (onOrderUpdated) onOrderUpdated(data.order);
-        setSimulatorMessage('Delivery partner has picked up the order and is on the way!');
-      }
-    } catch {
-      setIsSimulating(false);
-    }
-  };
-
-  // Simulate Doorstep Delivery OTP Verification
-  const handleSimulateDelivery = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSimulating(true);
-    setSimulatorMessage('');
-    try {
-      const res = await fetch('/api/rider/verify-delivery', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          orderId: currentOrder.id, 
-          deliveryOtp: riderInputOtp || currentOrder.deliveryOtp 
-        }),
-      });
-      const data = await res.json();
-      setIsSimulating(false);
-      if (data.success) {
-        setCurrentOrder(data.order);
-        setProofHash(data.settlement.smartChainProofHash);
-        if (onOrderUpdated) onOrderUpdated(data.order);
-        setSimulatorMessage(`Delivery Verified! +₹${data.settlement.customerCashbackCredited} cashback credited to wallet!`);
-      } else {
-        setSimulatorMessage(data.error || 'Verification failed');
-      }
-    } catch {
-      setIsSimulating(false);
-    }
-  };
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -240,73 +163,6 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
             </p>
           </div>
         )}
-
-        {/* Phase 6: Interactive Store & Rider Workflow Simulator */}
-        <div className="bg-slate-100/90 rounded-2xl p-4 border border-slate-200 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 flex items-center space-x-1.5">
-              <span>🛠️ Dispatch & Delivery Workflow Simulator</span>
-            </span>
-            <span className="text-[10px] bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded">
-              Phase 6 Demo
-            </span>
-          </div>
-
-          {simulatorMessage && (
-            <div className="text-xs bg-white border border-emerald-300 text-emerald-900 p-2.5 rounded-xl font-bold">
-              {simulatorMessage}
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            {currentOrder.status === 'PLACED' && (
-              <button
-                onClick={handleSimulatePack}
-                disabled={isSimulating}
-                className="col-span-2 bg-brand-forest hover:bg-emerald-950 text-white font-bold py-2.5 px-3 rounded-xl transition flex items-center justify-center space-x-1.5"
-              >
-                <PackageCheck className="w-4 h-4" />
-                <span>Simulate Store Manager: Pack Order</span>
-              </button>
-            )}
-
-            {currentOrder.status === 'PACKED' && (
-              <button
-                onClick={handleSimulateDispatch}
-                disabled={isSimulating}
-                className="col-span-2 bg-brand-green hover:bg-brand-green-hover text-white font-bold py-2.5 px-3 rounded-xl transition flex items-center justify-center space-x-1.5"
-              >
-                <Bike className="w-4 h-4" />
-                <span>Simulate Dispatch: Assign Rider Sunil</span>
-              </button>
-            )}
-
-            {currentOrder.status === 'OUT_FOR_DELIVERY' && (
-              <form onSubmit={handleSimulateDelivery} className="col-span-2 flex space-x-2">
-                <input
-                  type="text"
-                  placeholder={`Enter OTP (${currentOrder.deliveryOtp})`}
-                  value={riderInputOtp}
-                  onChange={(e) => setRiderInputOtp(e.target.value)}
-                  className="flex-1 px-3 py-2 bg-white rounded-xl border border-slate-300 text-xs font-bold outline-hidden"
-                />
-                <button
-                  type="submit"
-                  disabled={isSimulating}
-                  className="bg-brand-orange hover:bg-brand-orange-hover text-white font-black px-4 py-2 rounded-xl transition text-xs shrink-0"
-                >
-                  Verify Delivery
-                </button>
-              </form>
-            )}
-
-            {currentOrder.status === 'DELIVERED' && (
-              <div className="col-span-2 text-center text-xs font-bold text-emerald-700 py-1">
-                ✓ Order fulfilled & settled. All rewards credited.
-              </div>
-            )}
-          </div>
-        </div>
 
       </div>
     </div>

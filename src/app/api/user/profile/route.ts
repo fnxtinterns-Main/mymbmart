@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { initialUser, initialWallet } from '@/lib/data';
+import { initialUser } from '@/lib/data';
 import { getAuthenticatedCustomer } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
@@ -7,11 +7,14 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   try {
     const authUser = getAuthenticatedCustomer(req);
+    if (!authUser) {
+      return NextResponse.json({ error: 'Unauthorized. Valid customer session required.' }, { status: 401 });
+    }
     let resolvedUser = { ...initialUser };
-    let walletBalance = initialWallet.balance;
-    let totalSavings = initialWallet.totalSavings;
-    let cashback = initialWallet.actualCashback;
-    let credits = initialWallet.walletCredits;
+    let walletBalance = 0;
+    let totalSavings = 0;
+    let cashback = 0;
+    let credits = 0;
     let savedAddresses: any[] = [];
 
     if (authUser) {
@@ -65,29 +68,6 @@ export async function GET(req: Request) {
       } catch (dbErr) {
         console.warn('Prisma profile read notice:', dbErr);
       }
-    }
-
-    if (savedAddresses.length === 0) {
-      savedAddresses = [
-        {
-          id: 'addr-1',
-          type: 'HOME',
-          fullAddress: 'Flat 402, Royal Residency, Main Road, Ranchi, Jharkhand',
-          pincode: '834001',
-          isDefault: true,
-          latitude: 23.3441,
-          longitude: 85.3096,
-        },
-        {
-          id: 'addr-2',
-          type: 'WORK',
-          fullAddress: 'Tech Hub, Harmu Housing Colony, Ranchi, Jharkhand',
-          pincode: '834002',
-          isDefault: false,
-          latitude: 23.3620,
-          longitude: 85.3120,
-        }
-      ];
     }
 
     return NextResponse.json({

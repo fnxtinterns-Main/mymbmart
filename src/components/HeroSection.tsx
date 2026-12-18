@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { 
@@ -11,8 +11,24 @@ import {
   ShieldCheck, 
   Sparkles, 
   BadgeCheck, 
-  CheckCircle2
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
+import { InteractiveGlassCard } from '@/components/visionos/VisionShell';
+
+const HERO_BANNERS = [
+  {
+    src: '/images/hero_banner.jpg',
+    alt: 'MegaBachatMart - Bachat Bhi. Kamai Bhi! Save 5% Instantly.',
+    href: '/shop',
+  },
+  {
+    src: '/images/mobile_recharge_banner.jpg',
+    alt: 'MegaBachatMart Mobile Recharge Discount - Save 5% to 30%',
+    href: '/shop',
+  },
+];
 
 interface HeroSectionProps {
   onShopClick: () => void;
@@ -25,34 +41,118 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onJoinClick,
   onSavingsClick,
 }) => {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const trackRef = useRef<HTMLDivElement>(null);
+
+  const goToSlide = (next: number) => {
+    const idx = (next + HERO_BANNERS.length) % HERO_BANNERS.length;
+    setActiveSlide(idx);
+    const el = trackRef.current;
+    if (el) el.scrollTo({ left: idx * el.clientWidth, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    if (isPaused) return;
+    const timer = setInterval(() => {
+      setActiveSlide((prev) => {
+        const next = (prev + 1) % HERO_BANNERS.length;
+        const el = trackRef.current;
+        if (el) el.scrollTo({ left: next * el.clientWidth, behavior: 'smooth' });
+        return next;
+      });
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [isPaused]);
+
   return (
-    <section className="relative overflow-hidden w-[100vw] max-w-[100vw] bg-gradient-to-b from-brand-mint/40 via-white to-slate-50 pt-[1rem] pb-[2.5rem] sm:pt-[1.5rem] sm:pb-[3.5rem] border-b-[1px] border-emerald-100">
+    <section className="relative overflow-hidden w-full max-w-full pt-[1rem] pb-[2.5rem] sm:pt-[1.5rem] sm:pb-[3.5rem]">
       <div className="w-[94%] sm:w-[92%] md:w-[90%] max-w-[80rem] min-[1920px]:max-w-[100rem] min-[2560px]:max-w-[120rem] mx-auto space-y-[1.5rem] sm:space-y-[2rem]">
         
-        {/* 1. Top Hero Graphic Banner (4K UHD 3840x1271 for Smart TVs & 4K Displays) */}
-        <div className="relative rounded-[1.5rem] sm:rounded-[2rem] overflow-hidden shadow-xl shadow-emerald-950/5 border-[1px] border-emerald-200/90 bg-white group cursor-pointer w-[100%]">
-          <div className="relative w-full aspect-[3840/1271]">
-            <Image
-              src="/images/hero_banner.jpg"
-              alt="MegaBachatMart - Bachat Bhi. Kamai Bhi! Shop Smart. Save More."
-              fill
-              priority
-              unoptimized
-              quality={100}
-              sizes="100vw"
-              className="object-cover object-center group-hover:scale-[1.01] transition-transform duration-500"
-            />
-            {/* Clickable Overlay Link directly into the Shop */}
-            <Link
-              href="/shop"
-              className="absolute inset-0 z-10"
-              aria-label="Shop Now at MegaBachatMart"
-            />
+        {/* 1. Top Hero Graphic Banner Carousel (Native Smooth Horizontal Scroll for 100% Sharpness) */}
+        <div
+          onMouseEnter={() => setIsPaused(true)}
+          onMouseLeave={() => setIsPaused(false)}
+          className="relative rounded-[1.5rem] sm:rounded-[2rem] overflow-hidden border border-slate-200 shadow-lg bg-white group w-[100%]"
+        >
+          <div
+            ref={trackRef}
+            className="flex overflow-x-hidden scroll-smooth"
+          >
+            {HERO_BANNERS.map((banner, idx) => (
+              <div
+                key={banner.src}
+                className={`relative w-full shrink-0 aspect-[3840/1271] ${
+                  idx === 1 ? 'bg-gradient-to-r from-[#09335b] via-[#0c5d6f] to-[#138453]' : 'bg-white'
+                }`}
+              >
+                <Image
+                  src={banner.src}
+                  alt={banner.alt}
+                  fill
+                  priority={idx === 0}
+                  unoptimized
+                  quality={100}
+                  sizes="100vw"
+                  className={idx === 0 ? 'object-cover object-center' : 'object-contain object-center'}
+                />
+                {idx === 0 && (
+                  <div
+                    aria-hidden="true"
+                    style={{ backgroundColor: '#ffffff' }}
+                    className="pointer-events-none absolute top-[6.8%] right-[2.2%] w-[15.6%] h-[23%] rounded-r-full flex flex-col justify-center pl-[1.1%] leading-[1.12]"
+                  >
+                    <span className="font-extrabold text-[#064E3B] text-[clamp(0.5rem,1.45vw,1.65rem)] tracking-tight">
+                      Save 5%
+                    </span>
+                    <span className="font-bold text-[#064E3B] text-[clamp(0.45rem,1.25vw,1.45rem)] tracking-tight">
+                      Instantly
+                    </span>
+                  </div>
+                )}
+                <Link
+                  href={banner.href}
+                  className="absolute inset-0 z-10"
+                  aria-label={banner.alt}
+                />
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => goToSlide(activeSlide - 1)}
+            aria-label="Previous banner"
+            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-white text-slate-800 shadow-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => goToSlide(activeSlide + 1)}
+            aria-label="Next banner"
+            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-white/85 hover:bg-white text-slate-800 shadow-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-black/30 backdrop-blur-xs px-3 py-1.5 rounded-full">
+            {HERO_BANNERS.map((banner, idx) => (
+              <button
+                key={banner.src}
+                type="button"
+                onClick={() => goToSlide(idx)}
+                aria-label={`Show banner ${idx + 1}`}
+                className={`h-2 rounded-full transition-all cursor-pointer ${
+                  activeSlide === idx ? 'w-6 bg-white' : 'w-2 bg-white/55 hover:bg-white/80'
+                }`}
+              />
+            ))}
           </div>
         </div>
 
-        {/* 2. Interactive Mission & Feature Pitch Card (From Before, Just Below) */}
-        <div className="w-[100%] bg-gradient-to-br from-brand-mint via-white to-orange-50/50 rounded-[1.5rem] sm:rounded-[2rem] p-[1.25rem] sm:p-[2rem] lg:p-[2.5rem] border-[1px] border-emerald-200/80 shadow-xl shadow-emerald-900/5 relative overflow-hidden">
+        {/* 2. Interactive Mission & Feature Pitch Card (VisionOS Liquid Glass) */}
+        <InteractiveGlassCard tilt={false} className="w-[100%] rounded-[1.5rem] sm:rounded-[2rem] p-[1.25rem] sm:p-[2rem] lg:p-[2.5rem] relative overflow-hidden">
           
           {/* Subtle Glows */}
           <div className="absolute -top-24 -right-24 w-96 h-96 bg-brand-green/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -168,9 +268,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             </div>
 
           </div>
-        </div>
+        </InteractiveGlassCard>
 
-        {/* 3. 3 Pillars of Prosumer Revolution Strip (Light Mint & Charcoal) */}
+        {/* 3. 3 Pillars of Prosumer Revolution Strip (VisionOS Glass) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           
           <div className="bg-white rounded-2xl p-5 border border-emerald-100 shadow-xs flex items-start space-x-4 hover:border-emerald-300 transition">

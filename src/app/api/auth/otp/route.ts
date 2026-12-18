@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     const effectiveJwtSecret = JWT_SECRET || getJwtSecret();
 
     const body = await req.json();
-    const { identifier, action = 'SEND', otp, referralCode, address } = body;
+    const { identifier, action = 'SEND', otp, referralCode, address, name: bodyName, phone: bodyPhone } = body;
 
     if (!identifier) {
       return NextResponse.json({ error: 'Mobile number or Email is required' }, { status: 400 });
@@ -91,10 +91,12 @@ export async function POST(req: Request) {
       await redisDel(verifyRateLimitKey).catch(() => {});
 
       const isEmail = cleanId.includes('@');
-      const cleanPhone = isEmail ? '' : cleanId;
+      const cleanPhone = (bodyPhone ? String(bodyPhone).replace(/\D/g, '').slice(-10) : '') || (isEmail ? '' : cleanId);
       const cleanEmail = isEmail ? cleanId : '';
-      const name = isEmail 
-        ? cleanId.split('@')[0].charAt(0).toUpperCase() + cleanId.split('@')[0].slice(1) 
+      const name = (bodyName && String(bodyName).trim())
+        ? String(bodyName).trim()
+        : isEmail
+        ? cleanId.split('@')[0].charAt(0).toUpperCase() + cleanId.split('@')[0].slice(1)
         : 'Member ' + cleanId.slice(-4);
       const memberId = getDeterministicMemberId(cleanId);
       const generatedReferralCode = getDeterministicReferralCode(cleanId);
@@ -108,7 +110,7 @@ export async function POST(req: Request) {
       try {
         const { prisma } = await import('@/lib/prisma');
         const existingUser = await prisma.user.findFirst({
-          where: cleanPhone ? { phone: cleanPhone } : { email: cleanEmail },
+          where: isEmail ? { email: cleanEmail } : { phone: cleanPhone },
           include: { rewardAccount: true },
         });
 
@@ -254,7 +256,7 @@ export async function POST(req: Request) {
 
     if (cleanId.includes('@')) {
       const mailRes = await sendOtpEmailDetailed(cleanId, generatedOtp);
-      if (!mailRes.success && isProd && process.env.E2E_TEST_MODE !== 'true') {
+      if (!mailRes.success && process.env.E2E_TEST_MODE !== 'true') {
         localOtpStore.delete(cleanId);
         await redisDel(`otp:${cleanId}`).catch(() => {});
         return NextResponse.json(
