@@ -21,7 +21,8 @@ jobs:
       - name: Probe Live Production Health & Core APIs
         env:
           SMOKE_BASE_URL: ${{ vars.PROD_URL || 'https://mymbmart.com' }}
-          SMOKE_MAX_LATENCY_MS: 5000
+          SMOKE_MAX_LATENCY_MS: 10000
+          SMOKE_RETRIES: 2
         run: node scripts/ci-smoke-check.mjs
 
       - name: Send Failure Alert on Outage

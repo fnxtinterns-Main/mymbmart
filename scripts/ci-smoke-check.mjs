@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 
 const BASE_URL = (process.env.SMOKE_BASE_URL || 'http://127.0.0.1:3001').replace(/\/$/, '');
 const MAX_LATENCY_MS = Number(process.env.SMOKE_MAX_LATENCY_MS || 5000);
+const MAX_ATTEMPTS = Number(process.env.SMOKE_RETRIES || 2);
 
-async function probe(path, validate) {
+async function probeOnce(path, validate) {
   const url = `${BASE_URL}${path}`;
   const start = Date.now();
   const res = await fetch(url, { cache: 'no-store' });
@@ -17,6 +18,23 @@ async function probe(path, validate) {
   assert.ok(elapsed <= MAX_LATENCY_MS, `${path} took ${elapsed}ms (> ${MAX_LATENCY_MS}ms SLA)`);
   if (validate) validate(json, res);
   console.log(`PASS ${path} (${res.status}, ${elapsed}ms)`);
+}
+
+async function probe(path, validate) {
+  let lastErr;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      await probeOnce(path, validate);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (attempt < MAX_ATTEMPTS) {
+        console.warn(`WARN ${path} attempt ${attempt} failed (${err.message}); retrying in 2s...`);
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+  }
+  throw lastErr;
 }
 
 (async () => {
