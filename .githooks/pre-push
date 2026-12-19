@@ -1,0 +1,32 @@
+#!/usr/bin/env sh
+set -e
+
+echo "=========================================="
+echo "Running CI/CD Pre-Push Gate..."
+echo "=========================================="
+
+# Ensure Prisma validate has a fallback URL when .env is absent
+if [ -z "$DATABASE_URL" ] && [ ! -f .env ]; then
+  export DATABASE_URL="postgresql://postgres:postgres@localhost:5432/megabachatmart"
+fi
+
+echo "[1/6] Dependency audit (high/critical)..."
+npm audit --audit-level=high
+
+echo "[2/6] Prisma schema validation..."
+npx prisma validate
+
+echo "[3/6] Next.js route typegen..."
+npx next typegen
+
+echo "[4/6] TypeScript type check..."
+npx tsc --noEmit
+
+echo "[5/6] ESLint check..."
+npm run lint
+
+echo "[6/6] Unit tests & production build..."
+node --experimental-strip-types --loader ./scripts/loader.mjs --test tests/unit/split-payment.test.ts
+npm run build
+
+echo "CI/CD Pre-Push Gate passed. Proceeding with git push."

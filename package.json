@@ -8,6 +8,7 @@
     "dev:turbopack": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
+    "prepare": "git config core.hooksPath .githooks || true",
     "postinstall": "prisma generate",
     "lint": "next lint",
     "test": "tsc --noEmit && npm run test:1000",
