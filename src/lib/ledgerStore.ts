@@ -290,10 +290,12 @@ export class FinancialLedgerStore {
       }
 
       // 2. Lock the original settlement row using PostgreSQL SELECT ... FOR UPDATE
-      const lockedSettlement = await tx.$queryRawUnsafe<Array<{ id: string; sumDebitsPaise: number }>>(
-        `SELECT id, "sumDebitsPaise" FROM "LedgerTransaction" WHERE "orderId" = $1 AND "transactionType" = 'ORDER_SETTLEMENT' FOR UPDATE;`,
-        orderId
-      );
+      const lockedSettlement = await tx.$queryRaw<Array<{ id: string; sumDebitsPaise: number }>>`
+        SELECT id, "sumDebitsPaise"
+        FROM "LedgerTransaction"
+        WHERE "orderId" = ${orderId} AND "transactionType" = 'ORDER_SETTLEMENT'
+        FOR UPDATE
+      `;
 
       if (!lockedSettlement || lockedSettlement.length === 0) {
         throw new Error(`Cannot process refund: No confirmed settlement found in PostgreSQL for order ${orderId}.`);

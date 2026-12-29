@@ -6,11 +6,22 @@ import { isRedisConfigured, redisGet, redisSet } from '@/lib/redis';
 import { prisma } from '@/lib/prisma';
 import { financialLedger } from '@/lib/ledgerStore';
 import { getJwtSecret } from '@/lib/securityUtils';
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
+    const rl = await checkRateLimit({
+      prefix: 'checkout-place-order',
+      identifier: getClientIp(req),
+      maxRequests: 30,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl.retryAfterSeconds);
+    }
+
     const body = await req.json();
     const { 
       items = [], 
@@ -313,33 +324,43 @@ export async function POST(req: Request) {
           });
         }
 
-        // Ensure products exist in PostgreSQL so relational foreign key constraint is satisfied
-        for (const item of newOrder.items) {
-          const dbProduct = await tx.product.findUnique({
-            where: { id: item.productId }
-          });
-          if (!dbProduct) {
-            let cat = await tx.category.findFirst();
-            if (!cat) {
-              cat = await tx.category.create({
-                data: { name: 'Groceries', slug: 'groceries' }
-              });
-            }
-            const catProd = catalog.find((p) => p.id === item.productId);
-            await tx.product.create({
-              data: {
+        // Ensure products exist in PostgreSQL in a single batched query + createMany (no N+1)
+        const orderProductIds = Array.from(new Set(newOrder.items.map((item) => item.productId)));
+        const existingProducts = await tx.product.findMany({
+          where: { id: { in: orderProductIds } },
+          select: { id: true },
+        });
+        const existingProductIds = new Set(existingProducts.map((p) => p.id));
+        const missingItems = newOrder.items.filter((item) => !existingProductIds.has(item.productId));
+
+        if (missingItems.length > 0) {
+          let cat = await tx.category.findFirst();
+          if (!cat) {
+            cat = await tx.category.create({
+              data: { name: 'Groceries', slug: 'groceries' }
+            });
+          }
+          const uniqueMissing = new Map<string, (typeof newOrder.items)[number]>();
+          for (const item of missingItems) {
+            if (!uniqueMissing.has(item.productId)) uniqueMissing.set(item.productId, item);
+          }
+          await tx.product.createMany({
+            data: Array.from(uniqueMissing.values()).map((item) => {
+              const catProd = catalog.find((p) => p.id === item.productId);
+              return {
                 id: item.productId,
                 sku: catProd?.sku || `MBM-SKU-${item.productId.toUpperCase()}`,
                 name: item.name || catProd?.name || 'Product',
                 slug: catProd?.slug || item.productId.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
                 unit: catProd?.unit || '1 unit',
-                categoryId: cat.id,
+                categoryId: cat!.id,
                 mrp: catProd?.mrp || item.unitPrice,
                 bachatPrice: item.unitPrice,
                 imageUrl: item.image || '/api/products/image-upload?file=chakki_atta.jpg',
-              }
-            });
-          }
+              };
+            }),
+            skipDuplicates: true,
+          });
         }
 
         // 1. Create permanent order in PostgreSQL with full item relations
@@ -374,12 +395,15 @@ export async function POST(req: Request) {
           },
         });
 
-        // 2. Conditional inventory reservation in PostgreSQL (Filtered to assigned store)
+        // 2. Conditional inventory reservation in PostgreSQL (batched lookup, no N+1)
+        const storeInventoryRows = await tx.storeInventory.findMany({
+          where: { storeId: assignedHub.id, productId: { in: orderProductIds } },
+          select: { productId: true },
+        });
+        const trackedInventoryIds = new Set(storeInventoryRows.map((row) => row.productId));
+
         for (const item of newOrder.items) {
-          const storeInv = await tx.storeInventory.findFirst({
-            where: { storeId: assignedHub.id, productId: item.productId }
-          });
-          if (storeInv) {
+          if (trackedInventoryIds.has(item.productId)) {
             const updated = await tx.storeInventory.updateMany({
               where: {
                 storeId: assignedHub.id,

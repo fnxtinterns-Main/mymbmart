@@ -878,18 +878,15 @@ export async function atomicReserveStoreInventory(params: {
         return { success: false, message: 'Production database client unavailable.' };
       }
       // Single atomic conditional update: locks row and re-evaluates capacity
-      const result: any[] = await prisma.$queryRawUnsafe(
-        `UPDATE "StoreInventory"
-         SET "quantityReserved" = "quantityReserved" + $1,
-             "updatedAt" = NOW()
-         WHERE "storeId" = $2
-           AND "productId" = $3
-           AND ("quantityAvailable" - "quantityReserved") >= $1
-         RETURNING "storeId", "productId", "quantityReserved", "quantityAvailable";`,
-        params.quantity,
-        params.storeId,
-        params.productId
-      );
+      const result: any[] = await prisma.$queryRaw`
+        UPDATE "StoreInventory"
+        SET "quantityReserved" = "quantityReserved" + ${params.quantity},
+            "updatedAt" = NOW()
+        WHERE "storeId" = ${params.storeId}
+          AND "productId" = ${params.productId}
+          AND ("quantityAvailable" - "quantityReserved") >= ${params.quantity}
+        RETURNING "storeId", "productId", "quantityReserved", "quantityAvailable"
+      `;
       if (Array.isArray(result) && result.length > 0) {
         return { success: true, message: 'Stock reserved atomically in PostgreSQL.', reservedQty: result[0].quantityReserved };
       }

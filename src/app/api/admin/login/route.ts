@@ -94,7 +94,6 @@ export async function POST(req: Request) {
       success: true,
       role: 'Super Admin',
       name: 'Super Admin',
-      token: adminToken,
     });
 
     // Set signed cryptographic admin token in HTTP-only cookie

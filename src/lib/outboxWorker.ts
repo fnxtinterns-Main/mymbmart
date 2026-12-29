@@ -48,24 +48,23 @@ export class OutboxWorkerService {
    * Guarantees zero lock contention when multiple worker processes poll concurrently.
    */
   public async claimBatch(limit: number = 10): Promise<OutboxRecord[]> {
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 10)));
     const lockExpiryDate = new Date(Date.now() - this.lockTimeoutMs);
 
     return prisma.$transaction(async (tx) => {
       // 0. Acquire PostgreSQL transaction-level advisory lock to eliminate concurrent worker collisions
       try {
-        await tx.$executeRawUnsafe(`SELECT pg_advisory_xact_lock(749281);`);
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(749281)`;
       } catch {}
 
       // 1. Select candidates using FOR UPDATE SKIP LOCKED (recover abandoned locks first)
-      const candidates = await tx.$queryRawUnsafe<Array<{ id: string }>>(
-        `SELECT id FROM "OutboxEvent"
-         WHERE ("status" = 'PENDING' OR ("status" = 'PROCESSING' AND "lockedAt" < $1))
-         ORDER BY CASE WHEN "status" = 'PROCESSING' THEN 0 ELSE 1 END ASC, "createdAt" ASC
-         LIMIT $2
-         FOR UPDATE SKIP LOCKED;`,
-        lockExpiryDate,
-        limit
-      );
+      const candidates = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "OutboxEvent"
+        WHERE ("status" = 'PENDING' OR ("status" = 'PROCESSING' AND "lockedAt" < ${lockExpiryDate}))
+        ORDER BY CASE WHEN "status" = 'PROCESSING' THEN 0 ELSE 1 END ASC, "createdAt" ASC
+        LIMIT ${safeLimit}
+        FOR UPDATE SKIP LOCKED
+      `;
 
       if (!candidates || candidates.length === 0) {
         return [];

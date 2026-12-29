@@ -52,11 +52,17 @@ export const AdvertisementMarquee: React.FC = () => {
           src={ad.imageUrl}
           alt=""
           aria-hidden="true"
+          width={400}
+          height={208}
+          loading="lazy"
           className="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-40 pointer-events-none"
         />
         <img
           src={ad.imageUrl}
           alt={ad.title || 'Advertisement'}
+          width={400}
+          height={208}
+          loading="lazy"
           className="relative z-10 w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-300"
         />
         <span className="absolute z-20 top-2 left-2 bg-slate-900/75 text-white text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full">

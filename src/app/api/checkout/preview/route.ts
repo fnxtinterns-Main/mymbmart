@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCatalogProducts } from '@/lib/catalog';
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit';
+import { parseJsonBody, validationError } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +12,19 @@ interface CheckoutItemInput {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const rl = await checkRateLimit({
+      prefix: 'checkout-preview',
+      identifier: getClientIp(req),
+      maxRequests: 60,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl.retryAfterSeconds);
+    }
+
+    const parsed = await parseJsonBody(req);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const { 
       items = [] as CheckoutItemInput[], 
       pincode = '834001', 
@@ -18,11 +32,8 @@ export async function POST(req: Request) {
       userWalletBalance = 350 // Default user balance if not passed
     } = body;
 
-    if (!items || items.length === 0) {
-      return NextResponse.json(
-        { success: false, message: 'Cart is empty. Please add items to checkout.' },
-        { status: 400 }
-      );
+    if (!Array.isArray(items) || items.length === 0) {
+      return validationError('Cart is empty. Please add items to checkout.');
     }
 
     const quickCommerceItems: any[] = [];

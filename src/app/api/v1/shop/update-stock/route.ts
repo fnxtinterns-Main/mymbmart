@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { getCatalogProducts, updateCatalogProductStock } from '@/lib/catalog';
 import { isAdminAuthorized, getJwtSecret } from '@/lib/securityUtils';
 import { shopPartnerStore } from '@/lib/shopPartnerStore';
+import { parseJsonBody, readBoundedInt, readTrimmedString, validationError } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,14 +38,14 @@ export async function POST(req: Request) {
       );
     }
 
-    const body = await req.json();
-    const { productId, stockQuantity } = body;
+    const parsed = await parseJsonBody(req);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    const productId = readTrimmedString(body.productId, 120);
+    const stockQuantity = readBoundedInt(body.stockQuantity, 0, 1_000_000);
 
-    if (!productId || stockQuantity === undefined || stockQuantity === null || isNaN(Number(stockQuantity))) {
-      return NextResponse.json(
-        { success: false, message: 'Valid productId and numeric stockQuantity are required.' },
-        { status: 400 }
-      );
+    if (!productId || stockQuantity === null) {
+      return validationError('Valid productId and non-negative numeric stockQuantity are required.');
     }
 
     if (!isAdmin && partnerShopId) {

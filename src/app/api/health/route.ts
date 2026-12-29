@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { isRedisConfigured, redisCommand } from '@/lib/redis';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   const timestamp = new Date().toISOString();
 
@@ -30,6 +32,47 @@ export async function GET() {
     }
   }
 
+  let registeredShops = 0;
+  let serviceablePincodes = 0;
+  let productCount = 0;
+  let inventoryRows = 0;
+  let ledgerTransactions = 0;
+  let storedFilesCount = 0;
+  let outboxPending = 0;
+  let outboxProcessing = 0;
+  let outboxFailed = 0;
+
+  if (dbStatus === 'UP') {
+    try {
+      [
+        registeredShops,
+        serviceablePincodes,
+        productCount,
+        inventoryRows,
+        ledgerTransactions,
+        storedFilesCount,
+        outboxPending,
+        outboxProcessing,
+        outboxFailed,
+      ] = await Promise.all([
+        prisma.store.count(),
+        prisma.serviceablePincode.count(),
+        prisma.product.count(),
+        prisma.storeInventory.count(),
+        prisma.ledgerTransaction.count(),
+        prisma.storedFile.count(),
+        prisma.outboxEvent.count({ where: { status: 'PENDING' } }),
+        prisma.outboxEvent.count({ where: { status: 'PROCESSING' } }),
+        prisma.outboxEvent.count({ where: { status: 'FAILED' } }),
+      ]);
+    } catch (err) {
+      console.error('Healthcheck subsystem probe failed:', err);
+    }
+  }
+
+  const hasExternalObjectStorage = Boolean(
+    process.env.S3_BUCKET || process.env.R2_BUCKET || process.env.AWS_S3_BUCKET
+  );
   const isDegraded = dbStatus === 'DOWN' || redisStatus === 'DOWN';
 
   const healthData = {
@@ -50,24 +93,41 @@ export async function GET() {
         latencyMs: redisLatencyMs,
       },
       email: {
-        status: process.env.SMTP_PASS || process.env.RESEND_API_KEY || process.env.BREVO_API_KEY ? 'CONFIGURED' : 'UNCONFIGURED',
+        status:
+          process.env.SMTP_PASS || process.env.RESEND_API_KEY || process.env.BREVO_API_KEY
+            ? 'CONFIGURED'
+            : 'UNCONFIGURED',
       },
       routingEngine: {
-        status: 'UP',
-        registeredShops: 5,
-        defaultPincodeCoverage: 5,
+        status: dbStatus,
+        registeredShops,
+        serviceablePincodes,
       },
       stockLedger: {
-        status: 'UP',
+        status: dbStatus,
         immutableEnforcement: 'STRICT',
+        productCount,
+        inventoryRows,
+        ledgerTransactions,
       },
-      objectStorage: {
-        status: 'UP',
-        service: 'S3/MinIO',
-      },
+      objectStorage: hasExternalObjectStorage
+        ? {
+            status: 'CONFIGURED',
+            service: 'S3/R2',
+            externalObjectStorage: 'CONFIGURED',
+          }
+        : {
+            status: dbStatus,
+            service: 'PostgreSQL StoredFile',
+            externalObjectStorage: 'UNCONFIGURED',
+            storedFilesCount,
+          },
       queueWorker: {
-        status: 'UP',
-        activeQueues: ['reservation-ttl', 'notification-events', 'daily-sales-aggregation'],
+        status: dbStatus,
+        engine: 'PostgreSQL OutboxEvent',
+        pendingCount: outboxPending,
+        processingCount: outboxProcessing,
+        failedCount: outboxFailed,
       },
     },
     uptimeSeconds: Math.floor(process.uptime()),

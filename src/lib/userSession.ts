@@ -113,9 +113,10 @@ export function saveUserSession(profile: Partial<UserProfile>, skipCookie = fals
     const hydrated = hydrateUserProfile(profile);
     localStorage.setItem('mbm_user', JSON.stringify(hydrated));
     if (!skipCookie) {
+      const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
       document.cookie = `mbm_user_data=${encodeURIComponent(
         JSON.stringify(hydrated)
-      )}; path=/; max-age=2592000; SameSite=Lax`;
+      )}; path=/; max-age=2592000; SameSite=Lax${secureAttr}`;
     }
   } catch (err) {
     console.error('Failed to save session:', err);
@@ -130,8 +131,9 @@ export function clearUserSession(): void {
   try {
     localStorage.removeItem('mbm_user');
     localStorage.removeItem('mbm_token');
-    document.cookie = 'mbm_user_data=; path=/; max-age=0; SameSite=Lax';
-    document.cookie = 'mbm_session=; path=/; max-age=0; SameSite=Lax';
+    const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `mbm_user_data=; path=/; max-age=0; SameSite=Lax${secureAttr}`;
+    document.cookie = `mbm_session=; path=/; max-age=0; SameSite=Lax${secureAttr}`;
   } catch (err) {
     console.error('Failed to clear session:', err);
   }

@@ -8,6 +8,34 @@ export const dynamic = 'force-dynamic';
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '';
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 
+async function fetchGoogleWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  retries: number = 0
+): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(input, {
+        ...init,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.status >= 500 && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 100));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastError = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 100));
+        continue;
+      }
+    }
+  }
+  throw lastError;
+}
+
 /**
  * GET Handler: Google OAuth 2.0 Authorization Code Callback
  * Handles redirect from https://accounts.google.com/o/oauth2/v2/auth
@@ -31,7 +59,7 @@ export async function GET(req: Request) {
     const redirectUri = `${url.origin}/api/auth/google`;
 
     // Exchange auth code for access token with Google token endpoint
-    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+    const tokenRes = await fetchGoogleWithTimeout('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -50,9 +78,9 @@ export async function GET(req: Request) {
     }
 
     // Retrieve real authenticated user profile from Google UserInfo endpoint
-    const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    const userInfoRes = await fetchGoogleWithTimeout('https://www.googleapis.com/oauth2/v3/userinfo', {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
-    });
+    }, 1);
 
     const googleUser = await userInfoRes.json();
     const email = googleUser.email || '';
@@ -98,10 +126,11 @@ export async function GET(req: Request) {
     );
 
     const response = NextResponse.redirect(new URL('/shop?auth=success', req.url));
+    const isSecureCookie = process.env.NODE_ENV === 'production' && process.env.E2E_TEST_MODE !== 'true';
 
     response.cookies.set('mbm_session', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureCookie,
       sameSite: 'lax',
       maxAge: 30 * 24 * 60 * 60,
       path: '/',
@@ -109,7 +138,7 @@ export async function GET(req: Request) {
 
     response.cookies.set('mbm_user_data', encodeURIComponent(JSON.stringify(userProfile)), {
       httpOnly: false,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureCookie,
       sameSite: 'lax',
       maxAge: 30 * 24 * 60 * 60,
       path: '/',
@@ -146,8 +175,10 @@ export async function POST(req: Request) {
 
     // Verify Google OAuth Access Token server-side
     if (accessToken && typeof accessToken === 'string') {
-      const tokenInfoRes = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+      const tokenInfoRes = await fetchGoogleWithTimeout(
+        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`,
+        {},
+        1
       );
       if (!tokenInfoRes.ok) {
         return NextResponse.json({ success: false, error: 'Invalid or expired Google access token.' }, { status: 401 });
@@ -157,9 +188,9 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, error: 'Invalid Google token: Audience mismatch.' }, { status: 401 });
       }
 
-      const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      const userInfoRes = await fetchGoogleWithTimeout('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${accessToken}` },
-      });
+      }, 1);
       if (!userInfoRes.ok) {
         return NextResponse.json({ success: false, error: 'Failed to retrieve Google profile.' }, { status: 401 });
       }
@@ -175,7 +206,11 @@ export async function POST(req: Request) {
       try {
         // shortcut: lightweight decode in dev/test, tokeninfo verification in production
         if (process.env.NODE_ENV === 'production') {
-          const verifyRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+          const verifyRes = await fetchGoogleWithTimeout(
+            `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+            {},
+            1
+          );
           if (verifyRes.ok) {
             const tokenInfo = await verifyRes.json();
             if (GOOGLE_CLIENT_ID && tokenInfo.aud !== GOOGLE_CLIENT_ID) {
@@ -248,10 +283,11 @@ export async function POST(req: Request) {
       token,
       user: userProfile,
     });
+    const isSecureCookie = process.env.NODE_ENV === 'production' && process.env.E2E_TEST_MODE !== 'true';
 
     response.cookies.set('mbm_session', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureCookie,
       sameSite: 'lax',
       maxAge: 30 * 24 * 60 * 60,
       path: '/',
@@ -259,7 +295,7 @@ export async function POST(req: Request) {
 
     response.cookies.set('mbm_user_data', encodeURIComponent(JSON.stringify(userProfile)), {
       httpOnly: false,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureCookie,
       sameSite: 'lax',
       maxAge: 30 * 24 * 60 * 60,
       path: '/',

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthenticatedCustomer } from '@/lib/securityUtils';
+import { invalidateTtlCache } from '@/lib/ttlCache';
+import { parseJsonBody, readBoundedInt, readTrimmedString, validationError } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,23 +74,21 @@ export async function POST(req: Request) {
       }
     } catch {}
 
-    const body = await req.json();
-    const { shopId, shopName, userName, rating, comment } = body;
+    const parsed = await parseJsonBody(req);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    const shopId = readTrimmedString(body.shopId, 120);
+    const shopName = readTrimmedString(body.shopName, 160);
+    const userName = readTrimmedString(body.userName, 100);
+    const numericRating = readBoundedInt(body.rating, 1, 5);
+    const cleanComment = readTrimmedString(body.comment, 1000);
 
-    if (!shopId || !rating) {
-      return NextResponse.json(
-        { success: false, message: 'shopId and rating (1-5) are required.' },
-        { status: 400 }
-      );
+    if (!shopId || numericRating === null) {
+      return validationError('shopId and rating (1-5) are required.');
     }
 
-    const numericRating = Math.min(5, Math.max(1, Math.round(Number(rating))));
-    const cleanComment = String(comment || '').trim();
     if (!cleanComment) {
-      return NextResponse.json(
-        { success: false, message: 'Please write a short review about your experience.' },
-        { status: 400 }
-      );
+      return validationError('Please write a short review about your experience.');
     }
 
     const saved = await prisma.storeReview.upsert({
@@ -117,6 +117,7 @@ export async function POST(req: Request) {
     const allForStore = await prisma.storeReview.findMany({
       where: { shopId: String(shopId) },
     });
+    invalidateTtlCache('stores:public-catalog');
     const reviewCount = allForStore.length;
     const avgRating =
       reviewCount > 0

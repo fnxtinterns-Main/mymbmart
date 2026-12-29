@@ -30,6 +30,8 @@ export default function CustomerOrdersPage() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [savedAddresses, setSavedAddresses] = useState<Array<{ id: string; label: string; address: string; isDefault: boolean }>>([]);
+  const [loadingOrders, setLoadingOrders] = useState(true);
+  const [orderNotice, setOrderNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     try {
@@ -67,11 +69,17 @@ export default function CustomerOrdersPage() {
       }
     } catch {}
 
-    // 4. Fetch server orders and merge
+    // 4. Fetch server orders only when signed in
+    if (!session.isLoggedIn || !session.user) {
+      setOrders(localOrders);
+      setLoadingOrders(false);
+      return;
+    }
+
     fetch('/api/orders')
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data.success && Array.isArray(data.orders)) {
+        if (data?.success && Array.isArray(data.orders)) {
           const map = new Map<string, OrderRecord>();
           for (const lo of localOrders) map.set(lo.orderNumber || lo.id, lo);
           for (const so of data.orders) {
@@ -85,7 +93,8 @@ export default function CustomerOrdersPage() {
       })
       .catch(() => {
         setOrders(localOrders);
-      });
+      })
+      .finally(() => setLoadingOrders(false));
   }, []);
 
   // 5. Auto-poll server for live status updates if there are active fulfillment orders
@@ -150,15 +159,15 @@ export default function CustomerOrdersPage() {
       });
       const data = await res.json();
       if (data.success) {
-        alert(data.message || 'Order cancelled successfully.');
+        setOrderNotice({ type: 'success', text: data.message || 'Order cancelled successfully.' });
         setOrders((prev) =>
           prev.map((o) => (o.id === orderId || o.orderNumber === orderNumber ? { ...o, status: 'CANCELLED' } : o))
         );
       } else {
-        alert(data.message || 'Unable to cancel this order.');
+        setOrderNotice({ type: 'error', text: data.message || 'Unable to cancel this order.' });
       }
     } catch {
-      alert('Network error while cancelling order.');
+      setOrderNotice({ type: 'error', text: 'Network error while cancelling order. Please try again.' });
     }
   };
 
@@ -283,7 +292,40 @@ export default function CustomerOrdersPage() {
         {/* TAB 1: MY ORDERS & ORDER HISTORY */}
         {activeTab === 'orders' && (
           <div className="space-y-4">
-            {orders.length === 0 ? (
+            {orderNotice && (
+              <div
+                role="status"
+                className={`p-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border ${
+                  orderNotice.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-rose-50 text-rose-800 border-rose-200'
+                }`}
+              >
+                <span>{orderNotice.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setOrderNotice(null)}
+                  className="ml-3 text-current opacity-70 hover:opacity-100 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {loadingOrders ? (
+              <div className="space-y-4" aria-label="Loading order history">
+                {[0, 1, 2].map((idx) => (
+                  <div key={idx} className="bg-white rounded-3xl p-6 border border-slate-200 animate-pulse space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="h-5 w-40 bg-slate-200 rounded-md" />
+                      <div className="h-6 w-28 bg-slate-200 rounded-full" />
+                    </div>
+                    <div className="h-4 w-2/3 bg-slate-100 rounded-md" />
+                    <div className="h-10 w-full bg-slate-100 rounded-xl" />
+                  </div>
+                ))}
+              </div>
+            ) : orders.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 space-y-4">
                 <div className="w-16 h-16 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
                   <Package className="w-8 h-8" />

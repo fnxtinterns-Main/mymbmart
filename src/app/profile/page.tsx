@@ -14,16 +14,23 @@ import {
   ArrowRight,
   Users,
   Store,
+  Sun,
+  Moon,
+  Download,
+  Trash2,
+  ShieldCheck,
 } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
-import { getStoredUserSession } from '@/lib/userSession';
+import { useVisionTheme } from '@/components/visionos/VisionThemeProvider';
+import { clearUserSession, getStoredUserSession } from '@/lib/userSession';
 import { getSavedCustomerLocation, CustomerLocation } from '@/components/ShopByStoreModal';
 import { resolvePincodeCoords } from '@/lib/geoUtils';
 import { UserProfile } from '@/lib/types';
 
 export default function CustomerProfilePage() {
+  const { isDark, toggleTheme } = useVisionTheme();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [wallet, setWallet] = useState<{ balance: number; totalSavings: number; cashback: number }>({
@@ -41,6 +48,10 @@ export default function CustomerProfilePage() {
 
   const [orders, setOrders] = useState<any[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
+  const [exportingData, setExportingData] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [privacyMsg, setPrivacyMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     const session = getStoredUserSession();
@@ -53,6 +64,11 @@ export default function CustomerProfilePage() {
     setLocation(savedLoc);
     setAddrInput(savedLoc.fullAddress);
     setPinInput(savedLoc.pincode);
+
+    if (!session.isLoggedIn || !session.user) {
+      setLoadingOrders(false);
+      return;
+    }
 
     fetch('/api/user/profile', { cache: 'no-store' })
       .then((r) => r.json())
@@ -163,11 +179,63 @@ export default function CustomerProfilePage() {
     }
   };
 
+  const handleExportData = async () => {
+    setExportingData(true);
+    setPrivacyMsg(null);
+    try {
+      const res = await fetch('/api/user/export', { cache: 'no-store' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setPrivacyMsg({ type: 'error', text: err.error || 'Please sign in again to export your data.' });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'mymbmart-data-export.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setPrivacyMsg({ type: 'success', text: 'Your personal data export (JSON) has been downloaded.' });
+    } catch {
+      setPrivacyMsg({ type: 'error', text: 'Unable to export data right now. Please try again.' });
+    } finally {
+      setExportingData(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setDeletingAccount(true);
+    setPrivacyMsg(null);
+    try {
+      const res = await fetch('/api/user/account', { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setPrivacyMsg({ type: 'error', text: data.error || 'Unable to delete account right now.' });
+        return;
+      }
+      clearUserSession();
+      setUser(null);
+      setIsLoggedIn(false);
+      setConfirmDelete(false);
+      setPrivacyMsg({
+        type: 'success',
+        text: 'Your personal data has been deleted/anonymized and you have been signed out.',
+      });
+    } catch {
+      setPrivacyMsg({ type: 'error', text: 'Unable to complete account deletion. Please try again.' });
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between text-[#0F172A]">
       <Navbar user={user} isLoggedIn={isLoggedIn} cartCount={0} />
 
-      <main className="flex-1 w-[94%] max-w-5xl mx-auto py-8 space-y-6">
+      <main className="flex-1 w-[94%] max-w-5xl mx-auto py-6 sm:py-8 pb-24 lg:pb-8 space-y-6">
         {/* Profile Header Card */}
         <div className="bg-gradient-to-r from-[#064E3B] to-[#15803D] text-white rounded-3xl p-6 sm:p-8 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center space-x-4">
@@ -206,9 +274,57 @@ export default function CustomerProfilePage() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Left: Update Location + Payment / Account Summary */}
+          {/* Left: Appearance Theme + Update Location + Payment / Account Summary */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4">
+            {/* Appearance / Light & Dark Mode Selection */}
+            <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-2">
+                  {isDark ? (
+                    <Moon className="w-5 h-5 text-emerald-400" />
+                  ) : (
+                    <Sun className="w-5 h-5 text-amber-500" />
+                  )}
+                  <h2 className="text-base font-black text-slate-900">Appearance</h2>
+                </div>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-[#064E3B] border border-emerald-200">
+                  {isDark ? 'Dark Mode' : 'Light Mode'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">Choose your preferred display theme across MegaBachatMart.</p>
+              <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Theme selection">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!isDark}
+                  onClick={() => { if (isDark) toggleTheme(); }}
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                    !isDark
+                      ? 'bg-[#064E3B] text-white border-[#064E3B] shadow-xs'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300'
+                  }`}
+                >
+                  <Sun className={`w-4 h-4 ${!isDark ? 'text-amber-300' : 'text-amber-500'}`} />
+                  <span>Light Mode</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isDark}
+                  onClick={() => { if (!isDark) toggleTheme(); }}
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-extrabold border transition cursor-pointer ${
+                    isDark
+                      ? 'bg-[#064E3B] text-white border-emerald-400 shadow-xs'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300'
+                  }`}
+                >
+                  <Moon className={`w-4 h-4 ${isDark ? 'text-emerald-300' : 'text-slate-600'}`} />
+                  <span>Dark Mode</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
                   <MapPin className="w-5 h-5 text-[#16A34A]" />
@@ -330,7 +446,24 @@ export default function CustomerProfilePage() {
             </div>
 
             {loadingOrders ? (
-              <div className="text-center py-12 text-xs text-slate-500">Loading your orders &amp; payment history...</div>
+              <div className="space-y-3" aria-label="Loading orders">
+                {[0, 1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="p-4 rounded-2xl border border-slate-200 animate-pulse space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="h-4 w-36 bg-slate-200 rounded-md" />
+                      <div className="h-5 w-24 bg-slate-200 rounded-full" />
+                    </div>
+                    <div className="h-3 w-3/4 bg-slate-100 rounded-md" />
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                      <div className="h-3 w-20 bg-slate-200 rounded-md" />
+                      <div className="h-3 w-24 bg-slate-200 rounded-md" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : orders.length === 0 ? (
               <div className="text-center py-12 space-y-3">
                 <p className="text-xs text-slate-500">No orders placed yet under this account.</p>
@@ -394,6 +527,97 @@ export default function CustomerProfilePage() {
             )}
           </div>
         </div>
+
+        {/* Privacy & Account Data Controls */}
+        <section className="bg-white rounded-3xl p-6 border border-slate-200 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#064E3B] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-slate-900">Privacy &amp; Account Data (DPDP Act)</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Download a copy of your profile, saved addresses, rewards, and orders, or permanently delete/anonymize your account.
+                </p>
+              </div>
+            </div>
+            <Link href="/privacy" className="text-xs font-bold text-[#064E3B] hover:underline shrink-0">
+              Read Privacy Policy
+            </Link>
+          </div>
+
+          {privacyMsg && (
+            <div
+              className={`p-3 rounded-xl text-xs font-semibold flex items-center space-x-2 ${
+                privacyMsg.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                  : 'bg-red-50 text-red-700 border border-red-200'
+              }`}
+            >
+              {privacyMsg.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{privacyMsg.text}</span>
+            </div>
+          )}
+
+          {isLoggedIn ? (
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={handleExportData}
+                disabled={exportingData}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center space-x-2 transition disabled:opacity-60 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>{exportingData ? 'Preparing Export...' : 'Export My Data (JSON)'}</span>
+              </button>
+
+              {!confirmDelete ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold inline-flex items-center space-x-2 transition cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>Delete My Account</span>
+                </button>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-2xl bg-red-50 border border-red-200">
+                  <span className="text-xs font-bold text-red-800 px-1">
+                    Permanently erase personal data &amp; close session?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDeleteAccount}
+                    disabled={deletingAccount}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold transition disabled:opacity-60 cursor-pointer"
+                  >
+                    {deletingAccount ? 'Deleting...' : 'Confirm Delete'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(false)}
+                    disabled={deletingAccount}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              <Link href="/login" className="text-[#064E3B] font-bold underline">
+                Sign in
+              </Link>{' '}
+              to export your data or manage account deletion.
+            </p>
+          )}
+        </section>
       </main>
 
       <MobileBottomNav cartCount={0} />

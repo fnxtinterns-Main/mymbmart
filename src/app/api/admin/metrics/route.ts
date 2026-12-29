@@ -1,23 +1,21 @@
 import { NextResponse } from 'next/server';
 import { syncOrdersFromRedis } from '@/lib/ordersStore';
 import { getCatalogProducts } from '@/lib/catalog';
-import { isAdminAuthorized } from '@/lib/securityUtils';
+import { getAllowedCorsHeaders, isAdminAuthorized } from '@/lib/securityUtils';
 
 export const dynamic = 'force-dynamic';
 
+export async function OPTIONS(req: Request) {
+  return new NextResponse(null, { status: 204, headers: getAllowedCorsHeaders(req, 'GET, OPTIONS') });
+}
+
 export async function GET(req: Request) {
+  const corsHeaders = getAllowedCorsHeaders(req, 'GET, OPTIONS');
   try {
     if (!isAdminAuthorized(req)) {
       return NextResponse.json(
-        { error: 'Unauthorized. Admin credentials or active session required.' }, 
-        { 
-          status: 401,
-          headers: {
-            'Access-Control-Allow-Origin': '*',
-            'Access-Control-Allow-Methods': 'GET, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-          }
-        }
+        { error: 'Unauthorized. Admin credentials or active session required.' },
+        { status: 401, headers: corsHeaders }
       );
     }
 
@@ -88,13 +86,9 @@ export async function GET(req: Request) {
         smsSmtpGateway: 'ONLINE',
       }
     }, {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      }
+      headers: corsHeaders,
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Metrics error' }, { status: 500 });
+    return NextResponse.json({ error: error.message || 'Metrics error' }, { status: 500, headers: corsHeaders });
   }
 }

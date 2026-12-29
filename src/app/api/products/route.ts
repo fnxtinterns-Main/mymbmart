@@ -5,11 +5,23 @@ import { searchIndex } from '@/lib/searchIndex';
 import { getCdnImageUrl } from '@/lib/cdnImage';
 import { getJwtSecret, isAdminAuthorized } from '@/lib/securityUtils';
 import { shopPartnerStore } from '@/lib/shopPartnerStore';
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit';
+import { paginateSlice } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
+    const rl = await checkRateLimit({
+      prefix: 'products-read',
+      identifier: getClientIp(req),
+      maxRequests: 120,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl.retryAfterSeconds);
+    }
+
     const { searchParams } = new URL(req.url);
     const category = searchParams.get('category');
     const search = searchParams.get('search');
@@ -41,23 +53,10 @@ export async function GET(req: Request) {
       );
     }
 
-    // Pagination
-    const pageParam = searchParams.get('page');
-    const limitParam = searchParams.get('limit');
-    const totalCount = filtered.length;
-
-    let paginated = filtered;
-    let page = 1;
-    let limit = totalCount;
-    let totalPages = 1;
-
-    if (pageParam || limitParam) {
-      page = Math.max(1, parseInt(pageParam || '1', 10) || 1);
-      limit = Math.max(1, Math.min(100, parseInt(limitParam || '24', 10) || 24));
-      totalPages = Math.ceil(totalCount / limit) || 1;
-      const startIndex = (page - 1) * limit;
-      paginated = filtered.slice(startIndex, startIndex + limit);
-    }
+    // Server-side pagination (default 50, max 100 per request)
+    const { items: paginated, pagination } = paginateSlice(filtered, searchParams, 50, 100);
+    const totalCount = pagination.total;
+    const { page, limit, totalPages } = pagination;
 
     // Resolve images through CDN delivery pipeline
     const productsWithCdn = paginated.map((p) => {
@@ -76,6 +75,7 @@ export async function GET(req: Request) {
         page,
         limit,
         totalPages,
+        pagination,
         categories: [
           'All',
           'Groceries',

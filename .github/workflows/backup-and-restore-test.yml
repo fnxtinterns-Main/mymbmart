@@ -1,0 +1,111 @@
+name: MegaBachatMart Daily Backup & Restore Verification
+
+on:
+  schedule:
+    # Daily at 02:00 UTC (07:30 IST)
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  backup-and-restore-verify:
+    name: Daily Backup, Off-Site Upload & Restore Verification
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: mbm_backup_test_password
+          POSTGRES_DB: megabachatmart_source
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install PostgreSQL 16 Client Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+
+      - name: Install Dependencies & Prepare Ephemeral Restore Test DB
+        run: |
+          npm ci --prefer-offline
+          npx prisma generate
+          PGPASSWORD=mbm_backup_test_password createdb -h 127.0.0.1 -U postgres megabachatmart_restore_test
+
+      - name: Push Schema to Ephemeral Source DB & Verify Backup/Restore
+        env:
+          DATABASE_URL: postgresql://postgres:mbm_backup_test_password@127.0.0.1:5432/megabachatmart_source
+          SOURCE_DATABASE_URL: postgresql://postgres:mbm_backup_test_password@127.0.0.1:5432/megabachatmart_source
+          RESTORE_TEST_DATABASE_URL: postgresql://postgres:mbm_backup_test_password@127.0.0.1:5432/megabachatmart_restore_test
+          BACKUP_DIR: /tmp/mbm-backups
+        run: |
+          npx prisma db push --skip-generate
+          node scripts/verify-backup-restore.mjs
+
+      - name: Backup Production Database & Verify Restore (When PROD_DATABASE_URL Is Set)
+        if: ${{ secrets.PROD_DATABASE_URL != '' }}
+        env:
+          SOURCE_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          RESTORE_TEST_DATABASE_URL: postgresql://postgres:mbm_backup_test_password@127.0.0.1:5432/megabachatmart_restore_test
+          BACKUP_DIR: /tmp/mbm-prod-backups
+        run: node scripts/verify-backup-restore.mjs
+
+      - name: Upload Off-Site Backup to S3/R2 (When Configured)
+        if: ${{ secrets.PROD_DATABASE_URL != '' && secrets.BACKUP_S3_BUCKET != '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.BACKUP_AWS_REGION || 'ap-south-1' }}
+          S3_BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(/tmp/mbm-prod-backups/*.sql.gz)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No production backup archive found to upload."
+            exit 1
+          fi
+          ENDPOINT_ARG=()
+          if [ -n "${S3_ENDPOINT:-}" ]; then
+            ENDPOINT_ARG=(--endpoint-url "$S3_ENDPOINT")
+          fi
+          for f in "${files[@]}"; do
+            dest="s3://${S3_BUCKET}/postgres-backups/$(basename "$f")"
+            aws s3 cp "$f" "$dest" --sse AES256 "${ENDPOINT_ARG[@]}"
+            aws s3 ls "$dest" "${ENDPOINT_ARG[@]}"
+          done
+
+      - name: Archive Off-Site Verification Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-verification-${{ github.run_id }}
+          path: |
+            /tmp/mbm-backups/*.sql.gz
+            /tmp/mbm-prod-backups/*.sql.gz
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Send Daily Health & Backup Report to #daily-health-reports
+        if: always()
+        continue-on-error: true
+        env:
+          DISCORD_HEALTH_REPORT_WEBHOOK: ${{ secrets.DISCORD_HEALTH_REPORT_WEBHOOK }}
+          JOB_STATUS: ${{ job.status }}
+          PROD_URL: ${{ vars.PROD_URL || 'https://mymbmart.com' }}
+        run: node scripts/discord-notify.mjs daily-health

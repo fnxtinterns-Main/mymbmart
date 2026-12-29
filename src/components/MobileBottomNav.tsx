@@ -34,23 +34,23 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         {/* Home */}
         <Link
           href="/"
-          className={`flex flex-col items-center justify-center py-[0.25rem] px-[0.5rem] rounded-[0.75rem] transition ${
-            isActive('/') ? 'text-brand-forest font-bold' : 'text-slate-400 hover:text-slate-600'
+          className={`min-w-[44px] min-h-[44px] flex flex-col items-center justify-center py-[0.25rem] px-[0.5rem] rounded-[0.75rem] transition ${
+            isActive('/') ? 'text-brand-forest font-bold' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Home className={`w-[1.25rem] h-[1.25rem] ${isActive('/') ? 'text-brand-forest' : 'text-slate-400'}`} />
+          <Home className={`w-[1.25rem] h-[1.25rem] ${isActive('/') ? 'text-brand-forest' : 'text-slate-600'}`} />
           <span className="text-[0.625rem] mt-[0.125rem]">Home</span>
         </Link>
 
         {/* Shop */}
         <Link
           href="/shop"
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
-            isActive('/shop') ? 'text-brand-green font-bold' : 'text-slate-400 hover:text-slate-600'
+          className={`min-w-[44px] min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
+            isActive('/shop') ? 'text-brand-green font-bold' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <div className="relative">
-            <ShoppingBag className={`w-5 h-5 ${isActive('/shop') ? 'text-brand-green' : 'text-slate-400'}`} />
+            <ShoppingBag className={`w-5 h-5 ${isActive('/shop') ? 'text-brand-green' : 'text-slate-600'}`} />
             {cartCount > 0 && (
               <span className="absolute -top-1 -right-2 bg-brand-orange text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center">
                 {cartCount}
@@ -63,12 +63,12 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         {/* Wallet / Savings */}
         <Link
           href="/savings"
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
-            isActive('/savings') ? 'text-brand-forest font-bold' : 'text-slate-400 hover:text-slate-600'
+          className={`min-w-[44px] min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
+            isActive('/savings') ? 'text-brand-forest font-bold' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <div className="relative">
-            <Wallet className={`w-5 h-5 ${isActive('/savings') ? 'text-brand-forest' : 'text-slate-400'}`} />
+            <Wallet className={`w-5 h-5 ${isActive('/savings') ? 'text-brand-forest' : 'text-slate-600'}`} />
           </div>
           <span className="text-[10px] mt-0.5">Savings</span>
         </Link>
@@ -76,12 +76,12 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         {/* Refer & Earn */}
         <Link
           href="/refer"
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
-            isActive('/refer') ? 'text-brand-orange font-bold' : 'text-slate-400 hover:text-slate-600'
+          className={`min-w-[44px] min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
+            isActive('/refer') ? 'text-brand-orange font-bold' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <div className="relative">
-            <Share2 className={`w-5 h-5 ${isActive('/refer') ? 'text-brand-orange' : 'text-slate-400'}`} />
+            <Share2 className={`w-5 h-5 ${isActive('/refer') ? 'text-brand-orange' : 'text-slate-600'}`} />
           </div>
           <span className="text-[10px] mt-0.5">Refer</span>
         </Link>
@@ -89,11 +89,11 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         {/* Producer */}
         <Link
           href="/producer"
-          className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
-            isActive('/producer') ? 'text-brand-blue font-bold' : 'text-slate-400 hover:text-slate-600'
+          className={`min-w-[44px] min-h-[44px] flex flex-col items-center justify-center py-1 px-2 rounded-xl transition ${
+            isActive('/producer') ? 'text-brand-blue font-bold' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <MoreHorizontal className={`w-5 h-5 ${isActive('/producer') ? 'text-brand-blue' : 'text-slate-400'}`} />
+          <MoreHorizontal className={`w-5 h-5 ${isActive('/producer') ? 'text-brand-blue' : 'text-slate-600'}`} />
           <span className="text-[10px] mt-0.5">Producer</span>
         </Link>
 

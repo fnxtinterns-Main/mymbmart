@@ -7,7 +7,8 @@ const nextConfig = {
   },
   output: process.env.NEXT_EXPORT === 'true' ? 'export' : undefined,
   images: {
-    unoptimized: true,
+    formats: ['image/avif', 'image/webp'],
+    unoptimized: process.env.NEXT_EXPORT === 'true',
   },
   async rewrites() {
     return [
@@ -16,7 +17,34 @@ const nextConfig = {
     ];
   },
   async headers() {
+    const securityHeaders = [
+      {
+        key: 'Strict-Transport-Security',
+        value: 'max-age=31536000; includeSubDomains',
+      },
+      {
+        key: 'X-Content-Type-Options',
+        value: 'nosniff',
+      },
+      {
+        key: 'Referrer-Policy',
+        value: 'strict-origin-when-cross-origin',
+      },
+      {
+        key: 'X-Frame-Options',
+        value: 'SAMEORIGIN',
+      },
+      {
+        key: 'Permissions-Policy',
+        value: 'camera=(self), microphone=(), geolocation=(self)',
+      },
+    ];
+
     return [
+      {
+        source: '/:path*',
+        headers: securityHeaders,
+      },
       {
         // Default for all HTML and page routes: revalidate so CDN never caches stale Next.js chunk hashes
         source: '/((?!_next/static|_next/image|favicon.ico|images).*)',

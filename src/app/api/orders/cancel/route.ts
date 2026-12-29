@@ -3,16 +3,22 @@ import { getOrderByIdAsync, updateOrderStatus, ordersStore } from '@/lib/ordersS
 import { getCatalogProducts } from '@/lib/catalog';
 import { redisSet, redisGet, isRedisConfigured } from '@/lib/redis';
 import { isAdminAuthorized, getAuthenticatedCustomer } from '@/lib/securityUtils';
+import { parseJsonBody, readTrimmedString, validationError } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { orderId, reason = 'Customer requested cancellation', otp, phone } = body;
+    const parsed = await parseJsonBody(req);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    const orderId = readTrimmedString(body.orderId, 120);
+    const reason = readTrimmedString(body.reason, 300) || 'Customer requested cancellation';
+    const otp = readTrimmedString(body.otp, 16);
+    const phone = readTrimmedString(body.phone, 20);
 
     if (!orderId) {
-      return NextResponse.json({ success: false, message: 'orderId is required' }, { status: 400 });
+      return validationError('orderId is required');
     }
 
     const order = await getOrderByIdAsync(orderId);

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { 
   Building2, 
@@ -38,7 +39,10 @@ import {
   Moon
 } from 'lucide-react';
 import { useVisionTheme } from '@/components/visionos/VisionThemeProvider';
-import { PartnerAdvertisementsTab } from '@/components/shop/PartnerAdvertisementsTab';
+const PartnerAdvertisementsTab = dynamic(
+  () => import('@/components/shop/PartnerAdvertisementsTab').then((m) => m.PartnerAdvertisementsTab),
+  { ssr: false }
+);
 import { Footer } from '@/components/Footer';
 import type { CsvProductRow } from '@/lib/shopPartnerStore';
 import { productImageLibrary } from '@/lib/productImageLibrary';
@@ -52,6 +56,11 @@ export default function ShopPartnerPortalPage() {
 
   // Photo Upload & Product Removal States
   const [photoToast, setPhotoToast] = useState<string | null>(null);
+  const [portalError, setPortalError] = useState<string | null>(null);
+  const showPortalError = (msg: string) => {
+    setPortalError(msg);
+    setTimeout(() => setPortalError(null), 6000);
+  };
   const [uploadingPhotoFor, setUploadingPhotoFor] = useState<string | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
 
@@ -263,7 +272,7 @@ export default function ShopPartnerPortalPage() {
     const isPickup = order.fulfilmentType === 'SELF_PICKUP';
     const printWindow = window.open('', '_blank', 'width=420,height=600');
     if (!printWindow) {
-      alert('Please allow popups to print packing slips.');
+      showPortalError('Please allow popups to print packing slips.');
       return;
     }
     const itemsHtml = (order.items || [])
@@ -420,10 +429,10 @@ export default function ShopPartnerPortalPage() {
         setTimeout(() => setOrderActionMsg(null), 4000);
         refreshStoreOrders();
       } else {
-        alert(data.error || 'Failed to update order');
+        showPortalError(data.error || 'Failed to update order.');
       }
-    } catch (e: any) {
-      alert(e.message || 'Network error');
+    } catch {
+      showPortalError('Network error while updating order. Please try again.');
     }
   };
 
@@ -544,10 +553,10 @@ export default function ShopPartnerPortalPage() {
         setTimeout(() => setPhotoToast(null), 3500);
         refreshStoreProducts();
       } else {
-        alert(data.message || 'Failed to remove product.');
+        showPortalError(data.message || 'Failed to remove product.');
       }
-    } catch (e: any) {
-      alert(e?.message || 'Network error while removing product.');
+    } catch {
+      showPortalError('Network error while removing product. Please try again.');
     } finally {
       setDeletingProductId(null);
     }
@@ -699,13 +708,13 @@ export default function ShopPartnerPortalPage() {
           setPhotoToast(`📸 Photo updated and permanently saved for "${productName}"! You will not need to upload it again when restocking.`);
           setTimeout(() => setPhotoToast(null), 6000);
         } else {
-          alert(data.message || 'Failed to upload photo.');
+          showPortalError(data.message || 'Failed to upload photo.');
         }
       };
       reader.readAsDataURL(file);
-    } catch (err: any) {
+    } catch {
       setUploadingPhotoFor(null);
-      alert('Photo upload failed: ' + err.message);
+      showPortalError('Photo upload failed. Please try again.');
     }
   };
 
@@ -743,13 +752,13 @@ export default function ShopPartnerPortalPage() {
           setPhotoToast(`📸 Real photo attached for "${row.productName}"! It will be shown on the live store when published.`);
           setTimeout(() => setPhotoToast(null), 6000);
         } else {
-          alert(data.message || 'Failed to upload photo.');
+          showPortalError(data.message || 'Failed to upload photo.');
         }
       };
       reader.readAsDataURL(file);
-    } catch (err: any) {
+    } catch {
       setUploadingPreviewRowIdx(null);
-      alert('Photo upload failed: ' + err.message);
+      showPortalError('Photo upload failed. Please try again.');
     }
   };
 
@@ -816,7 +825,7 @@ export default function ShopPartnerPortalPage() {
       setPhotoToast(`📸 Successfully matched & attached ${matchedCount} product photos! Ready to publish to live store.`);
       setTimeout(() => setPhotoToast(null), 6000);
     } else {
-      alert(`Uploaded ${fileArray.length} photos, but could not auto-match by SKU code or product name. You can use the "Upload Real Photo" button on each row below!`);
+      showPortalError(`Uploaded ${fileArray.length} photos, but could not auto-match by SKU code or product name. Use "Upload Real Photo" on each row below.`);
     }
   };
 
@@ -917,11 +926,11 @@ export default function ShopPartnerPortalPage() {
   const handleSingleImageSelect = (file: File) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file (JPG, PNG, WebP).');
+      showPortalError('Please select a valid image file (JPG, PNG, WebP).');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      alert('Image file size exceeds 5MB limit. Please choose a smaller photo.');
+      showPortalError('Image file size exceeds 5MB limit. Please choose a smaller photo.');
       return;
     }
     setSingleImageFile(file);
@@ -1062,15 +1071,51 @@ export default function ShopPartnerPortalPage() {
 
   if (loading || !partner) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-slate-600">
-        <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-emerald-600 mr-3"></div>
-        <span className="font-bold text-sm">Authenticating Merchant Partner...</span>
+      <div className="min-h-screen bg-[#F8FAFC] p-4 sm:p-8" aria-label="Loading Partner Portal">
+        <div className="max-w-[80rem] mx-auto space-y-6 animate-pulse">
+          <div className="h-16 bg-white rounded-2xl border border-slate-200 px-6 flex items-center justify-between">
+            <div className="h-7 w-40 bg-slate-200 rounded-lg" />
+            <div className="h-9 w-28 bg-slate-200 rounded-xl" />
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="bg-white rounded-2xl p-5 border border-slate-200 space-y-3">
+                <div className="h-3 w-24 bg-slate-200 rounded" />
+                <div className="h-7 w-20 bg-slate-200 rounded-md" />
+              </div>
+            ))}
+          </div>
+          <div className="bg-white rounded-3xl p-6 border border-slate-200 space-y-4">
+            <div className="h-5 w-48 bg-slate-200 rounded" />
+            <div className="h-24 w-full bg-slate-100 rounded-2xl" />
+            <div className="h-24 w-full bg-slate-100 rounded-2xl" />
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col justify-between relative overflow-x-hidden w-[100vw] max-w-[100vw]">
+      {portalError && (
+        <div
+          role="alert"
+          className="fixed top-20 right-4 z-50 max-w-md bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-2xl shadow-lg flex items-center justify-between gap-3 text-xs font-bold"
+        >
+          <span className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{portalError}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setPortalError(null)}
+            className="text-rose-700 hover:text-rose-900 cursor-pointer"
+            aria-label="Dismiss error"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       
       {/* ============================================================== */}
       {/* DEDICATED B2B PARTNER PORTAL HEADER (REPLACES CONSUMER NAVBAR) */}
@@ -1506,7 +1551,7 @@ export default function ShopPartnerPortalPage() {
                                 <div key={idx} className="p-3 flex items-center justify-between text-xs hover:bg-slate-50">
                                   <div className="flex items-center space-x-3">
                                     {item.image && (
-                                      <img src={item.image} alt={item.name} className="w-10 h-10 object-cover rounded-xl border border-slate-200 shrink-0" />
+                                      <img src={item.image} alt={item.name} width={40} height={40} loading="lazy" className="w-10 h-10 object-cover rounded-xl border border-slate-200 shrink-0" />
                                     )}
                                     <div>
                                       <p className="font-extrabold text-slate-900">{item.name}</p>
@@ -2257,6 +2302,9 @@ export default function ShopPartnerPortalPage() {
                                       <img 
                                         src={row.imageUrl} 
                                         alt={row.productName} 
+                                        width={64}
+                                        height={64}
+                                        loading="lazy"
                                         className="w-full h-full object-cover" 
                                       />
                                     ) : (
@@ -2427,7 +2475,7 @@ export default function ShopPartnerPortalPage() {
                   <div key={p.id} className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-white hover:border-emerald-300 transition shadow-2xs">
                     <div className="flex items-center space-x-3">
                       <div className="relative w-14 h-14 rounded-xl overflow-hidden bg-slate-100 shrink-0 border border-slate-200 group">
-                        <img src={p.image} alt={p.name} className="w-full h-full object-cover" />
+                        <img src={p.image} alt={p.name} width={56} height={56} loading="lazy" className="w-full h-full object-cover" />
                         <label 
                           className="absolute inset-0 bg-black/50 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
                           title="Click to change photo"
@@ -2563,6 +2611,9 @@ export default function ShopPartnerPortalPage() {
                             <img
                               src={p.image || '/api/products/image-upload?file=chakki_atta.jpg'}
                               alt={p.name}
+                              width={64}
+                              height={64}
+                              loading="lazy"
                               className="w-full h-full object-cover"
                             />
                           </div>

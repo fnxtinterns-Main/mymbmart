@@ -32,11 +32,6 @@ function getPublicStoresEndpoint(): string {
   return '/api/stores?radiusKm=50';
 }
 
-function getAuthHeaders(): Record<string, string> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
-
 export const AdvertisementsTab: React.FC = () => {
   const [ads, setAds] = useState<AdvertisementItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,7 +58,6 @@ export const AdvertisementsTab: React.FC = () => {
     try {
       const res = await fetch(`${getAdsEndpoint()}?includeExpired=true`, {
         credentials: 'include',
-        headers: getAuthHeaders(),
         cache: 'no-store',
       });
       const data = await res.json();
@@ -84,7 +78,6 @@ export const AdvertisementsTab: React.FC = () => {
       const [merchantsRes, publicRes] = await Promise.all([
         fetch(getMerchantsEndpoint(), {
           credentials: 'include',
-          headers: getAuthHeaders(),
           cache: 'no-store',
         }).catch(() => null),
         fetch(getPublicStoresEndpoint(), { cache: 'no-store' }).catch(() => null),
@@ -218,7 +211,6 @@ export const AdvertisementsTab: React.FC = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeaders(),
         },
         body: JSON.stringify({
           title: title.trim() || 'Featured Advertisement',
@@ -261,7 +253,6 @@ export const AdvertisementsTab: React.FC = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeaders(),
         },
         body: JSON.stringify({
           id: adId,
@@ -297,7 +288,6 @@ export const AdvertisementsTab: React.FC = () => {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          ...getAuthHeaders(),
         },
         body: JSON.stringify({
           id: adId,
@@ -333,7 +323,6 @@ export const AdvertisementsTab: React.FC = () => {
       const res = await fetch(`${getAdsEndpoint()}?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
         credentials: 'include',
-        headers: getAuthHeaders(),
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -437,7 +426,7 @@ export const AdvertisementsTab: React.FC = () => {
                   className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col justify-between"
                 >
                   <div className="relative h-36 bg-slate-200">
-                    <img src={ad.imageUrl} alt={ad.title} className="w-full h-full object-cover" />
+                    <img src={ad.imageUrl} alt={ad.title} width={400} height={144} loading="lazy" className="w-full h-full object-cover" />
                     <span
                       className={`absolute top-2 right-2 px-2.5 py-0.5 rounded-full text-[10px] font-black ${
                         isRejected ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'
@@ -751,6 +740,9 @@ export const AdvertisementsTab: React.FC = () => {
                     <img
                       src={ad.imageUrl}
                       alt={ad.title}
+                      width={400}
+                      height={144}
+                      loading="lazy"
                       className="w-full h-full object-cover"
                     />
                     <span

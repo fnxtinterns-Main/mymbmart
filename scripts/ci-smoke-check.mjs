@@ -7,7 +7,7 @@ const MAX_ATTEMPTS = Number(process.env.SMOKE_RETRIES || 2);
 async function probeOnce(path, validate) {
   const url = `${BASE_URL}${path}`;
   const start = Date.now();
-  const res = await fetch(url, { cache: 'no-store' });
+  const res = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(MAX_LATENCY_MS) });
   const elapsed = Date.now() - start;
   const text = await res.text();
   let json = null;

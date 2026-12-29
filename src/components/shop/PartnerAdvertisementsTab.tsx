@@ -355,7 +355,7 @@ export const PartnerAdvertisementsTab: React.FC<{ partner: PartnerInfo }> = ({ p
                   className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col justify-between"
                 >
                   <div className="relative h-36 bg-slate-200">
-                    <img src={ad.imageUrl} alt={ad.title} className="w-full h-full object-cover" />
+                    <img src={ad.imageUrl} alt={ad.title} width={400} height={144} loading="lazy" className="w-full h-full object-cover" />
                     <span
                       className={`absolute top-2 right-2 px-2.5 py-0.5 rounded-full text-[10px] font-black inline-flex items-center space-x-1 ${
                         status === 'APPROVED'

@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import MonitoringTab from '@/components/admin/MonitoringTab';
+const MonitoringTab = dynamic(() => import('@/components/admin/MonitoringTab'), { ssr: false });
 import { 
   ShoppingBag, 
   TrendingUp, 
@@ -42,12 +43,24 @@ import {
   Moon
 } from 'lucide-react';
 import { useVisionTheme } from '@/components/visionos/VisionThemeProvider';
-import { RoutingAdminTab } from '@/components/RoutingAdminTab';
-import { PilotPlaybookTab } from '@/components/PilotPlaybookTab';
-import { MerchantOnboardingTab } from '@/components/admin/MerchantOnboardingTab';
-import { AdvertisementsTab } from '@/components/admin/AdvertisementsTab';
+const RoutingAdminTab = dynamic(
+  () => import('@/components/RoutingAdminTab').then((m) => m.RoutingAdminTab),
+  { ssr: false }
+);
+const PilotPlaybookTab = dynamic(
+  () => import('@/components/PilotPlaybookTab').then((m) => m.PilotPlaybookTab),
+  { ssr: false }
+);
+const MerchantOnboardingTab = dynamic(
+  () => import('@/components/admin/MerchantOnboardingTab').then((m) => m.MerchantOnboardingTab),
+  { ssr: false }
+);
+const AdvertisementsTab = dynamic(
+  () => import('@/components/admin/AdvertisementsTab').then((m) => m.AdvertisementsTab),
+  { ssr: false }
+);
 import { generateMasterPlatformReportCsv, triggerCsvDownload } from '@/lib/reportGenerator';
-import FallingLeaves from '@/components/FallingLeaves';
+const FallingLeaves = dynamic(() => import('@/components/FallingLeaves'), { ssr: false });
 
 interface AdminMetrics {
   kpis: {
@@ -295,14 +308,21 @@ export default function AdminDashboardPage() {
       setLoading(false);
     };
 
-    fetch('/api/admin/metrics')
-      .then((res) => res.json())
+    fetch('/api/admin/metrics', { credentials: 'include' })
+      .then((res) => {
+        if (res.status === 401) {
+          handleLogout();
+          return null;
+        }
+        return res.json();
+      })
       .then((data) => {
+        if (!data) return;
         if (data && data.success && data.recentOrders && data.recentOrders.length > 0) {
           applyMetricsData(data);
         } else if (typeof window !== 'undefined' && window.location.hostname.includes('admin.')) {
-          // Cross-subdomain fallback to main storefront API
-          fetch('https://mymbmart.com/api/admin/metrics')
+          // Cross-subdomain fallback to main storefront API using HttpOnly cookie
+          fetch('https://mymbmart.com/api/admin/metrics', { credentials: 'include' })
             .then((r) => r.json())
             .then((storeData) => {
               if (storeData && storeData.success && storeData.recentOrders?.length > 0) {
@@ -318,7 +338,7 @@ export default function AdminDashboardPage() {
       })
       .catch(() => {
         if (typeof window !== 'undefined' && window.location.hostname.includes('admin.')) {
-          fetch('https://mymbmart.com/api/admin/metrics')
+          fetch('https://mymbmart.com/api/admin/metrics', { credentials: 'include' })
             .then((r) => r.json())
             .then((storeData) => applyMetricsData(storeData))
             .catch(() => applyMetricsData(null));
@@ -374,12 +394,16 @@ export default function AdminDashboardPage() {
     setIsCheckingAuth(false);
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/admin/logout', { method: 'POST', credentials: 'include' });
+    } catch {}
     if (typeof window !== 'undefined') {
       sessionStorage.removeItem('mbm_admin_authenticated');
       sessionStorage.removeItem('mbm_admin_role');
       sessionStorage.removeItem('mbm_admin_name');
       sessionStorage.removeItem('mbm_admin_active_tab');
+      sessionStorage.removeItem('mbm_admin_token');
     }
     setIsAuthenticated(false);
     router.push('/admin/login');

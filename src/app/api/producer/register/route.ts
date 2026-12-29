@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { redisGet, redisSet } from '@/lib/redis';
 import { isAdminAuthorized } from '@/lib/securityUtils';
+import { normalizeIndianPhone, parseJsonBody, readTrimmedString, validationError } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,14 +44,18 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const body: ProducerInput = await req.json();
-    const { businessName, category, contactPerson, phone, city, productDescription } = body;
+    const parsed = await parseJsonBody<ProducerInput>(req);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    const businessName = readTrimmedString(body.businessName, 120);
+    const category = body.category || 'SHG';
+    const contactPerson = readTrimmedString(body.contactPerson, 100);
+    const phone = normalizeIndianPhone(body.phone);
+    const city = readTrimmedString(body.city, 80);
+    const productDescription = readTrimmedString(body.productDescription, 500);
 
     if (!businessName || !phone || !contactPerson) {
-      return NextResponse.json(
-        { error: 'Business Name, Contact Person, and Phone are mandatory.' },
-        { status: 400 }
-      );
+      return validationError('Business Name, Contact Person, and a valid 10-digit Phone are mandatory.');
     }
 
     const newProducer = {

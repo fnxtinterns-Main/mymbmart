@@ -123,11 +123,56 @@ export function processReturnRequest(order: {
   };
 }
 
+export function isTrustedOriginValue(origin: string, reqHost?: string | null): boolean {
+  if (!origin) return false;
+  if (
+    origin === 'https://admin.mymbmart.com' ||
+    origin === 'https://mymbmart.com' ||
+    origin === 'https://www.mymbmart.com' ||
+    origin.startsWith('http://localhost:') ||
+    origin.startsWith('http://127.0.0.1:')
+  ) {
+    return true;
+  }
+  if (reqHost) {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.host.toLowerCase() === reqHost.toLowerCase()) return true;
+    } catch {}
+  }
+  return false;
+}
+
+/**
+ * Defense-in-depth CSRF check for state-changing requests.
+ */
+export function isTrustedCsrfOrigin(req: Request): boolean {
+  const method = (req.method || 'GET').toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  const host = req.headers.get('host');
+  const origin = req.headers.get('origin');
+  if (origin) {
+    return isTrustedOriginValue(origin, host);
+  }
+  const referer = req.headers.get('referer');
+  if (referer) {
+    try {
+      return isTrustedOriginValue(new URL(referer).origin, host);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Verifies admin session cookie or Bearer authorization token.
  * Strictly verifies cryptographic JWT or constant-time PIN match. Never trusts plaintext cookies.
  */
 export function isAdminAuthorized(req: Request): boolean {
+  if (!isTrustedCsrfOrigin(req)) {
+    return false;
+  }
   if (!process.env.ADMIN_PIN) {
     try {
       require('dotenv').config();
@@ -210,17 +255,13 @@ export function getAllowedCorsHeaders(
   methods = 'GET, POST, OPTIONS'
 ): Record<string, string> {
   const origin = req.headers.get('origin') || '';
-  const allowed =
-    origin === 'https://admin.mymbmart.com' ||
-    origin === 'https://mymbmart.com' ||
-    origin === 'https://www.mymbmart.com' ||
-    origin.startsWith('http://localhost:');
-  if (!allowed) return {};
+  if (!isTrustedOriginValue(origin, req.headers.get('host'))) return {};
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Credentials': 'true',
     'Access-Control-Allow-Methods': methods,
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Vary': 'Origin',
   };
 }
 

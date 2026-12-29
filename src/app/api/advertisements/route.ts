@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { prisma } from '@/lib/prisma';
 import { getAllowedCorsHeaders, getJwtSecret, isAdminAuthorized } from '@/lib/securityUtils';
+import { paginateSlice } from '@/lib/validation';
 import { sendAdApprovalEmail, sendAdRejectionEmail } from '@/lib/emailService';
 import {
   type AdDurationUnit,
@@ -177,8 +178,9 @@ export async function GET(req: Request) {
           { status: 401, headers: corsHeaders }
         );
       }
-      const ads = await loadAdvertisements(true);
-      return NextResponse.json({ success: true, ads }, { headers: corsHeaders });
+      const allAds = await loadAdvertisements(true);
+      const { items: ads, pagination } = paginateSlice(allAds, searchParams, 25, 100);
+      return NextResponse.json({ success: true, ads, pagination }, { headers: corsHeaders });
     }
 
     if (shopIdParam) {
@@ -198,14 +200,16 @@ export async function GET(req: Request) {
       }
       const effectiveShopId = shopIdParam;
       const all = await loadAdvertisements(true);
-      const ads = all.filter(
+      const filteredAds = all.filter(
         (ad) => ad.storeId && ad.storeId.toLowerCase() === effectiveShopId.toLowerCase()
       );
-      return NextResponse.json({ success: true, ads }, { headers: corsHeaders });
+      const { items: ads, pagination } = paginateSlice(filteredAds, searchParams, 25, 100);
+      return NextResponse.json({ success: true, ads, pagination }, { headers: corsHeaders });
     }
 
-    const ads = await getActiveAdvertisements();
-    return NextResponse.json({ success: true, ads }, { headers: corsHeaders });
+    const activeAds = await getActiveAdvertisements();
+    const { items: ads, pagination } = paginateSlice(activeAds, searchParams, 25, 100);
+    return NextResponse.json({ success: true, ads, pagination }, { headers: corsHeaders });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, message: error.message || 'Failed to load advertisements.' },

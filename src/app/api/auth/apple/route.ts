@@ -115,12 +115,31 @@ export async function POST(req: Request) {
       { expiresIn: '30d', algorithm: 'HS256' }
     );
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       message: 'Signed in with Apple successfully',
       token,
       user: userProfile,
     });
+
+    const isSecureCookie = process.env.NODE_ENV === 'production' && process.env.E2E_TEST_MODE !== 'true';
+    response.cookies.set('mbm_session', token, {
+      httpOnly: true,
+      secure: isSecureCookie,
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60,
+      path: '/',
+    });
+
+    response.cookies.set('mbm_user_data', encodeURIComponent(JSON.stringify(userProfile)), {
+      httpOnly: false,
+      secure: isSecureCookie,
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60,
+      path: '/',
+    });
+
+    return response;
   } catch (error: any) {
     console.error('Apple Auth Route Error:', error);
     return NextResponse.json(

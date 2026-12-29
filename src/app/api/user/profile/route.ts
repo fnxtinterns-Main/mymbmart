@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { initialUser } from '@/lib/data';
 import { getAuthenticatedCustomer } from '@/lib/securityUtils';
+import { parseJsonBody, readFiniteCoord, readTrimmedString, validationError } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,17 +96,20 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Unauthorized. Valid customer session required.' }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { fullAddress, pincode, type = 'HOME', landmark, latitude, longitude } = body;
+    const parsed = await parseJsonBody(req);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    const cleanAddr = readTrimmedString(body.fullAddress, 250);
+    const cleanPin = String(body.pincode || '').replace(/\D/g, '').slice(0, 6);
+    const type = readTrimmedString(body.type, 24) || 'HOME';
+    const landmark = readTrimmedString(body.landmark, 120);
 
-    if (!fullAddress || !pincode) {
-      return NextResponse.json({ error: 'Address and PIN code are required' }, { status: 400 });
+    if (!cleanAddr || cleanPin.length !== 6) {
+      return validationError('Valid address and 6-digit PIN code are required');
     }
 
-    const cleanAddr = String(fullAddress).trim().slice(0, 250);
-    const cleanPin = String(pincode).replace(/\D/g, '').slice(0, 6) || '834001';
-    const lat = typeof latitude === 'number' ? latitude : 23.3441;
-    const lng = typeof longitude === 'number' ? longitude : 85.3096;
+    const lat = readFiniteCoord(body.latitude, -90, 90, 23.3441);
+    const lng = readFiniteCoord(body.longitude, -180, 180, 85.3096);
 
     let savedAddress: any = {
       id: 'addr-' + Date.now(),

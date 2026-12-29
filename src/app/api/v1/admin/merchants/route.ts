@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { shopPartnerStore, ApplicationStatus } from '@/lib/shopPartnerStore';
 import { sendPartnerApprovalEmail, sendPartnerRejectionEmail } from '@/lib/emailService';
 import { getAllowedCorsHeaders, isAdminAuthorized } from '@/lib/securityUtils';
+import { invalidateTtlCache } from '@/lib/ttlCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -188,6 +189,7 @@ export async function POST(req: Request) {
       shopPartnerStore.syncFromRedis(true).catch(() => {}),
       shopPartnerStore.syncAccountsFromRedis(true).catch(() => {}),
     ]);
+    invalidateTtlCache('stores:public-catalog');
 
     if (action === 'APPROVE') {
       if (

@@ -217,13 +217,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-[70] px-2.5 sm:px-5 pt-2.5 pb-1.5 w-full max-w-full overflow-visible">
-      <div className="glass-pill rounded-2xl w-[100%] max-w-[100%] px-3 sm:px-5">
-        <div className="flex items-center justify-between h-[3.75rem] sm:h-[4.5rem] lg:h-[5rem] gap-[0.5rem] sm:gap-[1rem] lg:gap-[1.5rem] min-w-0">
+    <header className="sticky top-0 z-[70] px-2 sm:px-5 pt-2 sm:pt-2.5 pb-1.5 w-full max-w-full overflow-visible">
+      <div className="glass-pill rounded-2xl w-[100%] max-w-[100%] px-2 sm:px-5">
+        <div className="flex items-center justify-between h-[3.5rem] sm:h-[4.5rem] lg:h-[5rem] gap-1.5 sm:gap-[1rem] lg:gap-[1.5rem] min-w-0">
           
           {/* Logo & Brand Identity in Left Corner */}
           <Link href="/" className="flex items-center space-x-[0.5rem] shrink-0 group" aria-label="MegaBachatMart Home">
-            <div className="relative w-[9.5rem] sm:w-[13.5rem] md:w-[16rem] lg:w-[19rem] h-[2.5rem] sm:h-[3.25rem] md:h-[3.75rem] rounded-xl bg-[#f4f1ea] px-2 py-1 shadow-xs">
+            <div className="relative w-[6.5rem] sm:w-[13.5rem] md:w-[16rem] lg:w-[19rem] h-[2.1rem] sm:h-[3.25rem] md:h-[3.75rem] rounded-xl bg-[#f4f1ea] px-1.5 sm:px-2 py-0.5 sm:py-1 shadow-xs">
               <Image
                 src="/images/LOgo.jpeg"
                 alt="MegaBachatMart"
@@ -256,7 +256,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </form>
 
           {/* Right Section: Navigation Links & Action Controls */}
-          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+          <div className="flex items-center space-x-1 sm:space-x-2.5 shrink-0">
             {/* Desktop Navigation Links */}
             <nav className="hidden lg:flex items-center space-x-1">
               {navLinks.map((link) => {
@@ -286,7 +286,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle Dark or Off-White Glass Theme"
-              className="p-2 rounded-full dark:bg-white/5 bg-stone-900/[0.06] hover:bg-emerald-500/15 border dark:border-white/10 border-stone-900/10 transition cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center p-1.5 sm:p-2 rounded-full dark:bg-white/5 bg-stone-900/[0.06] hover:bg-emerald-500/15 border dark:border-white/10 border-stone-900/10 transition cursor-pointer"
               title={isDark ? 'Switch to Off-White Glass' : 'Switch to Dark Glass'}
             >
               {isDark ? <Moon className="w-4 h-4 text-emerald-400" /> : <Sun className="w-4 h-4 text-amber-600" />}
@@ -295,8 +295,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Notification Bell with Floating Dropdown */}
             <div className="relative" ref={notifRef}>
               <button 
-                className="p-2 text-slate-600 hover:text-brand-forest hover:bg-brand-mint rounded-full transition relative"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center p-1.5 sm:p-2 text-slate-600 hover:text-brand-forest hover:bg-brand-mint rounded-full transition relative"
                 title="Notifications"
+                aria-label="Notifications"
                 onClick={() => {
                   setNotificationsOpen(!notificationsOpen);
                   setUserDropdown(false);
@@ -371,7 +372,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           }`}>
                             {item.category}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-medium">
+                          <span className="text-[10px] text-slate-500 font-medium">
                             {item.time}
                           </span>
                         </div>
@@ -409,10 +410,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onOpenCart || (() => router.push('/shop'))}
               data-testid="cart-button"
-              className="relative flex items-center space-x-1.5 bg-slate-50 hover:bg-brand-mint border border-slate-200 hover:border-emerald-300 text-brand-forest font-bold px-3 py-2 rounded-full transition shadow-2xs"
+              aria-label="Open shopping cart"
+              className="min-w-[44px] min-h-[44px] relative flex items-center justify-center space-x-1 sm:space-x-1.5 bg-slate-50 hover:bg-brand-mint border border-slate-200 hover:border-emerald-300 text-brand-forest font-bold px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full transition shadow-2xs"
             >
-              <ShoppingCart className="w-5 h-5 text-brand-forest" />
-              <span className="text-[11px] font-black bg-brand-orange text-white min-w-5 h-5 px-1 rounded-full flex items-center justify-center">
+              <ShoppingCart className="w-4 h-4 sm:w-5 sm:h-5 text-brand-forest" />
+              <span className="text-[10px] sm:text-[11px] font-black bg-brand-orange text-white min-w-4 sm:min-w-5 h-4 sm:h-5 px-1 rounded-full flex items-center justify-center">
                 {cartCount}
               </span>
             </button>
@@ -501,9 +503,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 onClick={() => router.push('/login')}
                 data-testid="signin-button"
-                className="flex items-center space-x-1.5 bg-brand-orange hover:bg-brand-orange-hover text-white text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 sm:py-2.5 rounded-full shadow-md shadow-orange-500/20 transition active:scale-95 cursor-pointer"
+                className="min-h-[44px] flex items-center space-x-1 sm:space-x-1.5 bg-brand-orange hover:bg-brand-orange-hover text-white text-[11px] sm:text-sm font-bold px-3 sm:px-4 py-2 sm:py-2.5 rounded-full shadow-md shadow-orange-500/20 transition active:scale-95 cursor-pointer whitespace-nowrap"
               >
-                <LogIn className="w-4 h-4" />
+                <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 <span className="hidden sm:inline">Sign In / Join</span>
                 <span className="sm:hidden">Sign In</span>
               </button>
@@ -512,9 +514,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Mobile Menu Toggle */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 text-slate-600 hover:text-slate-900 rounded-lg"
+              aria-label="Toggle navigation menu"
+              className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-slate-600 hover:text-slate-900 rounded-lg"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {mobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
             </button>
           </div>
         </div>

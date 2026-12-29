@@ -107,16 +107,10 @@ export const MerchantOnboardingTab: React.FC = () => {
       let loadedMetrics: any = null;
 
       let apiErrorMsg: string | null = null;
-      const adminBearer =
-        typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
-      const authHeaders: Record<string, string> = adminBearer
-        ? { Authorization: `Bearer ${adminBearer}` }
-        : {};
 
       try {
         const res = await fetch('/api/v1/admin/merchants', {
           credentials: 'include',
-          headers: authHeaders,
           cache: 'no-store',
         });
         const data = await res.json();
@@ -136,7 +130,6 @@ export const MerchantOnboardingTab: React.FC = () => {
         try {
           const crossRes = await fetch('https://mymbmart.com/api/v1/admin/merchants', {
             credentials: 'include',
-            headers: authHeaders,
             cache: 'no-store',
           });
           const crossData = await crossRes.json();
@@ -242,12 +235,6 @@ export const MerchantOnboardingTab: React.FC = () => {
   };
 
   const postMerchantAction = async (payload: Record<string, any>) => {
-    const adminBearer =
-      typeof window !== 'undefined' ? sessionStorage.getItem('mbm_admin_token') : null;
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...(adminBearer ? { Authorization: `Bearer ${adminBearer}` } : {}),
-    };
     const isSubdomainAdmin =
       typeof window !== 'undefined' && window.location.hostname.includes('admin.');
     const endpoint = isSubdomainAdmin
@@ -256,7 +243,9 @@ export const MerchantOnboardingTab: React.FC = () => {
     const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'include',
-      headers,
+      headers: {
+        'Content-Type': 'application/json',
+      },
       body: JSON.stringify(payload),
     });
     return res.json();

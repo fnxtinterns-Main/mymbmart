@@ -9,11 +9,27 @@ import {
   getGoogleMapsDistances,
   haversineDistanceKm,
 } from '@/lib/geoUtils';
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit';
+import { getTtlCache, setTtlCache } from '@/lib/ttlCache';
+import { paginateSlice } from '@/lib/validation';
+
+const PUBLIC_STORES_CACHE_KEY = 'stores:public-catalog';
+const PUBLIC_STORES_TTL_MS = 30_000;
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
+    const rl = await checkRateLimit({
+      prefix: 'stores-read',
+      identifier: getClientIp(req),
+      maxRequests: 60,
+      windowSeconds: 60,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl.retryAfterSeconds);
+    }
+
     const { searchParams } = new URL(req.url);
     const latParam = parseFloat(searchParams.get('lat') || '');
     const lngParam = parseFloat(searchParams.get('lng') || '');
@@ -32,127 +48,140 @@ export async function GET(req: Request) {
       userLng = geo.longitude;
     }
 
-    await Promise.all([
-      shopPartnerStore.syncAccountsFromRedis(true).catch(() => {}),
-      shopPartnerStore.syncFromRedis(true).catch(() => {}),
-      syncCatalogFromRedis().catch(() => {}),
-    ]);
-
-    const catalog = getCatalogProducts();
-
-    const [partnerLocations, allReviews, blockedRows, verifiedSellers] = await Promise.all([
-      prisma.partnerLocation.findMany().catch(() => []),
-      prisma.storeReview.findMany({ orderBy: { createdAt: 'desc' } }).catch(() => []),
+    const [blockedRows, cachedPublicStores] = await Promise.all([
       userId
         ? prisma.blockedStore.findMany({ where: { userId } }).catch(() => [])
         : Promise.resolve([]),
-      prisma.sellerProfile
-        .findMany({ where: { isVerified: true }, include: { user: true } })
-        .catch(() => []),
+      Promise.resolve(getTtlCache<any[]>(PUBLIC_STORES_CACHE_KEY)),
     ]);
 
-    const locationMap = new Map(partnerLocations.map((l) => [l.shopId, l]));
     const blockedMap = new Map(blockedRows.map((b) => [b.shopId, b]));
+    let publicStores = cachedPublicStores;
 
-    // Aggregate overall partner rating across all shops sharing the same partner shopName
-    const reviewStatsByName = new Map<string, { sum: number; count: number }>();
-    for (const r of allReviews) {
-      const key = r.shopName.trim().toLowerCase();
-      const curr = reviewStatsByName.get(key) || { sum: 0, count: 0 };
-      curr.sum += r.rating;
-      curr.count += 1;
-      reviewStatsByName.set(key, curr);
-    }
+    if (!publicStores) {
+      await Promise.all([
+        shopPartnerStore.syncAccountsFromRedis(true).catch(() => {}),
+        shopPartnerStore.syncFromRedis(true).catch(() => {}),
+        syncCatalogFromRedis().catch(() => {}),
+      ]);
 
-    const countListedProducts = (shopId: string, shopName: string, pincode: string): number => {
-      if (!shopName.trim()) return 0;
-      return catalog.filter((p) => doesProductBelongToStore(p.producerName, shopId, shopName, pincode)).length;
-    };
+      const catalog = getCatalogProducts();
 
-    const candidateStores: any[] = [];
-    const seenShopIds = new Set<string>();
+      const [partnerLocations, allReviews, verifiedSellers] = await Promise.all([
+        prisma.partnerLocation.findMany().catch(() => []),
+        prisma.storeReview.findMany({ orderBy: { createdAt: 'desc' } }).catch(() => []),
+        prisma.sellerProfile
+          .findMany({ where: { isVerified: true }, include: { user: true } })
+          .catch(() => []),
+      ]);
 
-    // All approved ACTIVE partner branches
-    const activeAccounts = [...shopPartnerStore.accounts]
-      .reverse()
-      .filter((acc) => {
-        if (acc.status !== 'ACTIVE') return false;
-        if (seenShopIds.has(acc.shopId)) return false;
-        seenShopIds.add(acc.shopId);
-        return true;
-      });
+      const locationMap = new Map(partnerLocations.map((l) => [l.shopId, l]));
 
-    const activeResolved = await Promise.all(
-      activeAccounts.map(async (acc) => {
-        const savedLoc = locationMap.get(acc.shopId);
-        const pincode = savedLoc?.pincode || acc.pincode || '834001';
-        const listedCount = countListedProducts(acc.shopId, acc.shopName, pincode);
+      // Aggregate overall partner rating across all shops sharing the same partner shopName
+      const reviewStatsByName = new Map<string, { sum: number; count: number }>();
+      for (const r of allReviews) {
+        const key = r.shopName.trim().toLowerCase();
+        const curr = reviewStatsByName.get(key) || { sum: 0, count: 0 };
+        curr.sum += r.rating;
+        curr.count += 1;
+        reviewStatsByName.set(key, curr);
+      }
+
+      const countListedProducts = (shopId: string, shopName: string, pincode: string): number => {
+        if (!shopName.trim()) return 0;
+        return catalog.filter((p) => doesProductBelongToStore(p.producerName, shopId, shopName, pincode)).length;
+      };
+
+      const builtStores: any[] = [];
+      const seenShopIds = new Set<string>();
+
+      // All approved ACTIVE partner branches
+      const activeAccounts = [...shopPartnerStore.accounts]
+        .reverse()
+        .filter((acc) => {
+          if (acc.status !== 'ACTIVE') return false;
+          if (seenShopIds.has(acc.shopId)) return false;
+          seenShopIds.add(acc.shopId);
+          return true;
+        });
+
+      const activeResolved = await Promise.all(
+        activeAccounts.map(async (acc) => {
+          const savedLoc = locationMap.get(acc.shopId);
+          const pincode = savedLoc?.pincode || acc.pincode || '834001';
+          const listedCount = countListedProducts(acc.shopId, acc.shopName, pincode);
+          const coords = savedLoc
+            ? { latitude: savedLoc.latitude, longitude: savedLoc.longitude }
+            : await geocodeAddress(`${acc.address}, ${pincode}, India`, pincode);
+
+          const stats = reviewStatsByName.get(acc.shopName.trim().toLowerCase());
+
+          return {
+            shopId: acc.shopId,
+            shopName: acc.shopName,
+            address: savedLoc?.address || acc.address,
+            city: savedLoc?.city || 'Ranchi',
+            pincode,
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            phone: acc.phone || null,
+            openingHours: (acc as any).openingHours || '08:00 AM – 10:00 PM',
+            businessType: acc.businessType,
+            listedProductCount: listedCount,
+            avgRating: stats ? Number((stats.sum / stats.count).toFixed(1)) : 0,
+            reviewCount: stats ? stats.count : 0,
+            hasVerifiedLocation: Boolean(savedLoc),
+          };
+        })
+      );
+      builtStores.push(...activeResolved);
+
+      // Also include verified SellerProfile stores only if they have listed products
+      for (const s of verifiedSellers) {
+        if (seenShopIds.has(s.id)) continue;
+        const alreadyByName = builtStores.some(
+          (c) => c.shopName.trim().toLowerCase() === s.businessName.trim().toLowerCase()
+        );
+        if (alreadyByName) continue;
+        const savedLoc = locationMap.get(s.id);
+        const pincode = savedLoc?.pincode || '834001';
+        const listedCount = countListedProducts(s.id, s.businessName, pincode);
+        if (listedCount <= 0) continue;
+
         const coords = savedLoc
           ? { latitude: savedLoc.latitude, longitude: savedLoc.longitude }
-          : await geocodeAddress(`${acc.address}, ${pincode}, India`, pincode);
+          : await geocodeAddress(`${s.city}, ${s.state}, ${pincode}, India`, pincode);
 
-        const stats = reviewStatsByName.get(acc.shopName.trim().toLowerCase());
-        const blocked = blockedMap.get(acc.shopId);
+        const stats = reviewStatsByName.get(s.businessName.trim().toLowerCase());
 
-        return {
-          shopId: acc.shopId,
-          shopName: acc.shopName,
-          address: savedLoc?.address || acc.address,
-          city: savedLoc?.city || 'Ranchi',
+        seenShopIds.add(s.id);
+        builtStores.push({
+          shopId: s.id,
+          shopName: s.businessName,
+          address: savedLoc?.address || `${s.city}, ${s.state}`,
+          city: savedLoc?.city || s.city,
           pincode,
           latitude: coords.latitude,
           longitude: coords.longitude,
-          phone: acc.phone || null,
-          openingHours: (acc as any).openingHours || '08:00 AM – 10:00 PM',
-          businessType: acc.businessType,
+          businessType: s.isSHG ? 'SHG_COOPERATIVE' : 'KIRANA_GENERAL',
           listedProductCount: listedCount,
           avgRating: stats ? Number((stats.sum / stats.count).toFixed(1)) : 0,
           reviewCount: stats ? stats.count : 0,
-          isBlocked: Boolean(blocked),
-          blockReason: blocked?.reason || null,
           hasVerifiedLocation: Boolean(savedLoc),
-        };
-      })
-    );
-    candidateStores.push(...activeResolved);
+        });
+      }
 
-    // Also include verified SellerProfile stores only if they have listed products
-    for (const s of verifiedSellers) {
-      if (seenShopIds.has(s.id)) continue;
-      const alreadyByName = candidateStores.some(
-        (c) => c.shopName.trim().toLowerCase() === s.businessName.trim().toLowerCase()
-      );
-      if (alreadyByName) continue;
-      const savedLoc = locationMap.get(s.id);
-      const pincode = savedLoc?.pincode || '834001';
-      const listedCount = countListedProducts(s.id, s.businessName, pincode);
-      if (listedCount <= 0) continue;
+      publicStores = setTtlCache(PUBLIC_STORES_CACHE_KEY, builtStores, PUBLIC_STORES_TTL_MS);
+    }
 
-      const coords = savedLoc
-        ? { latitude: savedLoc.latitude, longitude: savedLoc.longitude }
-        : await geocodeAddress(`${s.city}, ${s.state}, ${pincode}, India`, pincode);
-
-      const stats = reviewStatsByName.get(s.businessName.trim().toLowerCase());
-      const blocked = blockedMap.get(s.id);
-
-      seenShopIds.add(s.id);
-      candidateStores.push({
-        shopId: s.id,
-        shopName: s.businessName,
-        address: savedLoc?.address || `${s.city}, ${s.state}`,
-        city: savedLoc?.city || s.city,
-        pincode,
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-        businessType: s.isSHG ? 'SHG_COOPERATIVE' : 'KIRANA_GENERAL',
-        listedProductCount: listedCount,
-        avgRating: stats ? Number((stats.sum / stats.count).toFixed(1)) : 0,
-        reviewCount: stats ? stats.count : 0,
+    const candidateStores = publicStores.map((st) => {
+      const blocked = blockedMap.get(st.shopId);
+      return {
+        ...st,
         isBlocked: Boolean(blocked),
         blockReason: blocked?.reason || null,
-        hasVerifiedLocation: Boolean(savedLoc),
-      });
-    }
+      };
+    });
 
     const requestedScope = (searchParams.get('scope') || 'radius').toLowerCase();
     const scope: 'radius' | 'district' | 'state' | 'country' =
@@ -213,10 +242,13 @@ export async function GET(req: Request) {
         return a.distanceKm - b.distanceKm;
       });
 
+    const { items: paginatedStores, pagination } = paginateSlice(stores, searchParams, 25, 100);
+
     return NextResponse.json({
       success: true,
       userCoords: { latitude: userLat, longitude: userLng, pincode: pincodeParam || null },
-      stores,
+      pagination,
+      stores: paginatedStores,
     });
   } catch (error: any) {
     return NextResponse.json(

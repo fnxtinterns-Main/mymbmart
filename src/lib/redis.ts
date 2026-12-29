@@ -23,34 +23,64 @@ export const isRedisConfigured = (): boolean => {
   return Boolean(url && token);
 };
 
+const READ_ONLY_REDIS_COMMANDS = new Set([
+  'get',
+  'mget',
+  'exists',
+  'ttl',
+  'pttl',
+  'ping',
+  'lrange',
+  'smembers',
+  'hget',
+  'hgetall',
+]);
+
+const REDIS_TIMEOUT_MS = 3000;
+
 export async function redisCommand(command: string, ...args: (string | number)[]): Promise<any> {
   const { url: REDIS_URL, token: REDIS_TOKEN } = getRedisConfig();
   if (!REDIS_URL || !REDIS_TOKEN) {
     return null;
   }
 
-  try {
-    const res = await fetch(REDIS_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${REDIS_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify([command, ...args]),
-      cache: 'no-store',
-    });
+  const normalizedCmd = command.toLowerCase();
+  const maxAttempts = READ_ONLY_REDIS_COMMANDS.has(normalizedCmd) ? 2 : 1;
 
-    if (!res.ok) {
-      console.warn(`Redis [${command}] returned HTTP ${res.status}`);
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetch(REDIS_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${REDIS_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify([command, ...args]),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(REDIS_TIMEOUT_MS),
+      });
+
+      if (!res.ok) {
+        if (res.status >= 500 && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 75));
+          continue;
+        }
+        console.warn(`Redis [${command}] returned HTTP ${res.status}`);
+        return null;
+      }
+
+      const json = await res.json();
+      return json.result;
+    } catch (err) {
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 75));
+        continue;
+      }
+      console.warn(`Redis [${command}] request failed:`, err);
       return null;
     }
-
-    const json = await res.json();
-    return json.result;
-  } catch (err) {
-    console.warn(`Redis [${command}] request failed:`, err);
-    return null;
   }
+  return null;
 }
 
 export async function redisPostCommand(commands: (string | number)[][]): Promise<any> {
@@ -68,6 +98,7 @@ export async function redisPostCommand(commands: (string | number)[][]): Promise
       },
       body: JSON.stringify(commands),
       cache: 'no-store',
+      signal: AbortSignal.timeout(REDIS_TIMEOUT_MS),
     });
 
     if (!res.ok) return null;

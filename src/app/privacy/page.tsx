@@ -47,16 +47,19 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-3 text-xs leading-relaxed">
-            <h2 className="text-base font-bold text-slate-900">3. Zero Third-Party Advertising Sale</h2>
+            <h2 className="text-base font-bold text-slate-900">3. Zero Third-Party Advertising Sale &amp; Storage</h2>
             <p>
-              <strong>We never sell, rent, or trade your personal data</strong> to third-party ad networks, telemetry trackers, or credit aggregators. All authentication tokens use secure HTTP-only cookies and cryptographic JWT encryption.
+              <strong>We never sell, rent, or trade your personal data</strong> to third-party ad networks, telemetry trackers, or credit aggregators. Authentication sessions use signed cryptographic JWTs stored in HTTP-only cookies, and uploaded KYC/catalog media files are stored in our managed PostgreSQL media store (or configured S3-compatible object storage).
             </p>
           </section>
 
           <section className="space-y-3 text-xs leading-relaxed">
-            <h2 className="text-base font-bold text-slate-900">4. Your Data Rights</h2>
+            <h2 className="text-base font-bold text-slate-900">4. Your Data Rights (Self-Service Export &amp; Deletion)</h2>
             <p>
-              Under Indian data protection regulations, you have the right to review, rectify, or request complete deletion of your customer profile by emailing our grievance desk at <a href="mailto:support@mymbmart.com" className="text-emerald-700 underline font-bold">support@mymbmart.com</a>.
+              Under the Digital Personal Data Protection Act (DPDP), 2023, signed-in customers can directly download a machine-readable JSON copy of their profile, saved addresses, reward ledger, and order history, or request immediate account deletion/anonymization from their <a href="/profile" className="text-emerald-700 underline font-bold">Profile Settings</a>.
+            </p>
+            <p className="text-slate-600">
+              When you delete your account, unused saved addresses are removed and your name, email, phone number, and password credentials are erased/anonymized while statutory order and financial ledger records are retained in anonymized form for accounting and tax compliance. You may also contact our grievance desk at <a href="mailto:support@mymbmart.com" className="text-emerald-700 underline font-bold">support@mymbmart.com</a>.
             </p>
           </section>
 

@@ -3,11 +3,25 @@ import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { shopPartnerStore } from '@/lib/shopPartnerStore';
 import { getJwtSecret } from '@/lib/securityUtils';
+import { checkRateLimit, getClientIp, rateLimitExceededResponse } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
+    const rl = await checkRateLimit({
+      prefix: 'shop-apply',
+      identifier: getClientIp(req),
+      maxRequests: 10,
+      windowSeconds: 600,
+    });
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(
+        rl.retryAfterSeconds,
+        'Too many application submissions from this network. Please wait 10 minutes before retrying.'
+      );
+    }
+
     const body = await req.json();
 
     const {

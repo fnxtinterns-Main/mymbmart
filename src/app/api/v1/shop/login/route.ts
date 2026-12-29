@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { shopPartnerStore } from '@/lib/shopPartnerStore';
 import { getJwtSecret } from '@/lib/securityUtils';
-import { redisCommand, redisDel } from '@/lib/redis';
+import { checkRateLimit, getClientIp, isRateLimited, rateLimitExceededResponse, resetRateLimit } from '@/lib/rateLimit';
 import { prisma } from '@/lib/prisma';
 import { geocodeAddress } from '@/lib/geoUtils';
 
@@ -22,19 +22,20 @@ export async function POST(req: Request) {
     }
 
     const cleanId = String(identifier).trim().toLowerCase();
-    const rateLimitKey = `rate-limit:partner-login:${cleanId}`;
+    const limitId = `${getClientIp(req)}:${cleanId}`;
 
-    // Rate Limiting: Max 10 failed attempts per 10 minutes
-    try {
-      const attempts = await redisCommand('get', rateLimitKey);
-      if (attempts && Number(attempts) >= 10) {
-        return NextResponse.json(
-          { success: false, message: 'Too many failed login attempts. Please wait 10 minutes before retrying.' },
-          { status: 429 }
-        );
-      }
-    } catch {
-      // Redis unavailable - proceed gracefully
+    // Rate Limiting: Max 10 failed attempts per 10 minutes (Redis + in-memory fallback)
+    const lockState = await isRateLimited({
+      prefix: 'partner-login',
+      identifier: limitId,
+      maxRequests: 10,
+      windowSeconds: 600,
+    });
+    if (!lockState.allowed) {
+      return rateLimitExceededResponse(
+        lockState.retryAfterSeconds,
+        'Too many failed login attempts. Please wait 10 minutes before retrying.'
+      );
     }
 
     // Synchronize cross-process accounts and approved applications from Upstash Redis
@@ -45,12 +46,12 @@ export async function POST(req: Request) {
 
     const account = shopPartnerStore.authenticateShop(identifier, password);
     if (!account) {
-      try {
-        const count = await redisCommand('incr', rateLimitKey);
-        if (count === 1) {
-          await redisCommand('expire', rateLimitKey, 600);
-        }
-      } catch {}
+      await checkRateLimit({
+        prefix: 'partner-login',
+        identifier: limitId,
+        maxRequests: 10,
+        windowSeconds: 600,
+      });
 
       return NextResponse.json(
         { success: false, message: 'Invalid credentials. Please verify your Store ID and password.' },
@@ -59,9 +60,7 @@ export async function POST(req: Request) {
     }
 
     // Clear failed attempts on successful login
-    try {
-      await redisDel(rateLimitKey);
-    } catch {}
+    await resetRateLimit('partner-login', limitId);
 
     if (account.status !== 'ACTIVE') {
       return NextResponse.json(
@@ -130,9 +129,10 @@ export async function POST(req: Request) {
       },
     });
 
+    const isSecureCookie = process.env.NODE_ENV === 'production' && process.env.E2E_TEST_MODE !== 'true';
     response.cookies.set('mbm_partner_session', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecureCookie,
       sameSite: 'lax',
       maxAge: 30 * 24 * 60 * 60,
       path: '/',
