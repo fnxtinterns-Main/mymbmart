@@ -6,6 +6,9 @@ on:
     - cron: '0 2 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   backup-and-restore-verify:
     name: Daily Backup, Off-Site Upload & Restore Verification
@@ -80,8 +83,10 @@ jobs:
           set -euo pipefail
           if [ -z "${SOURCE_DATABASE_URL:-}" ] || [ -z "${S3_BUCKET:-}" ]; then
             echo "Off-site backup credentials not configured; skipping S3/R2 upload."
+            echo "STORAGE_STATUS=GitHub Artifact Only (S3/R2 Unconfigured)" >> "$GITHUB_ENV"
             exit 0
           fi
+          echo "STORAGE_STATUS=S3/R2 Off-Site + Artifact" >> "$GITHUB_ENV"
           shopt -s nullglob
           files=(/tmp/mbm-prod-backups/*.sql.gz)
           if [ ${#files[@]} -eq 0 ]; then
@@ -116,4 +121,6 @@ jobs:
           DISCORD_HEALTH_REPORT_WEBHOOK: ${{ secrets.DISCORD_HEALTH_REPORT_WEBHOOK }}
           JOB_STATUS: ${{ job.status }}
           PROD_URL: ${{ vars.PROD_URL || 'https://mymbmart.com' }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: node scripts/discord-notify.mjs daily-health

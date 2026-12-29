@@ -287,6 +287,17 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v5
 
+      - name: Notify #deployment_log (Deployment Started)
+        if: always()
+        continue-on-error: true
+        env:
+          DISCORD_DEPLOYMENT_WEBHOOK: ${{ secrets.DISCORD_DEPLOYMENT_WEBHOOK }}
+          STATUS: started
+          IMAGE_TAG: ${{ needs.build-and-package.outputs.image_tag }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node scripts/discord-notify.mjs deployment
+
       - name: Deploy Exact Tested Image to Production (Zero-Downtime + Rollback)
         id: prod_deploy
         env:
@@ -360,4 +371,6 @@ jobs:
           DEPLOY_OUTCOME: ${{ steps.prod_deploy.outcome }}
           SMOKE_OUTCOME: ${{ steps.prod_smoke.outcome }}
           IMAGE_TAG: ${{ needs.build-and-package.outputs.image_tag }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: node scripts/discord-notify.mjs deployment

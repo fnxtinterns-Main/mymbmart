@@ -25,9 +25,11 @@ test('CI, backup, and monitor workflows are valid YAML with verified rollback, r
   assert.equal(liveTestDoc?.on?.push, undefined);
   assert.equal(liveTestDoc?.on?.schedule, undefined);
   const liveTestStr = JSON.stringify(liveTestDoc);
+  assert.match(liveTestStr, /ALERT_WEBHOOK_URL/);
   assert.match(liveTestStr, /DISCORD_SERVER_ALERT_WEBHOOK/);
   assert.match(liveTestStr, /DISCORD_DEPLOYMENT_WEBHOOK/);
   assert.match(liveTestStr, /DISCORD_HEALTH_REPORT_WEBHOOK/);
+  assert.match(liveTestStr, /\[TEST \/ STAGING\] General Monitoring Connection/);
   assert.match(liveTestStr, /\[TEST \/ STAGING\] Critical Server Alert/);
   assert.match(liveTestStr, /\[TEST \/ STAGING\] Automatic Rollback/);
 
@@ -54,6 +56,8 @@ test('CI, backup, and monitor workflows are valid YAML with verified rollback, r
   assert.match(monitorSteps, /ci-smoke-check\.mjs/);
   assert.match(monitorSteps, /DISCORD_SERVER_ALERT_WEBHOOK/);
   assert.match(monitorSteps, /discord-notify\.mjs server-alert/);
+  assert.match(monitorSteps, /ALERT_WEBHOOK_URL/);
+  assert.match(monitorSteps, /discord-notify\.mjs general-monitor/);
   assert.match(monitorSteps, /"continue-on-error":true/);
 });
 

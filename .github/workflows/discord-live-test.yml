@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   discord-live-test:
-    name: Send 8 Safe [TEST / STAGING] Discord Embed Notifications
+    name: Send 9 Safe [TEST / STAGING] Discord Embed Notifications (4 Channels)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -19,44 +19,74 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Verify Secret Presence & Send 8 Live Discord Embeds
+      - name: Verify Secret Presence & Send 9 Live Discord Embeds Across 4 Channels
         env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           DISCORD_SERVER_ALERT_WEBHOOK: ${{ secrets.DISCORD_SERVER_ALERT_WEBHOOK }}
           DISCORD_DEPLOYMENT_WEBHOOK: ${{ secrets.DISCORD_DEPLOYMENT_WEBHOOK }}
           DISCORD_HEALTH_REPORT_WEBHOOK: ${{ secrets.DISCORD_HEALTH_REPORT_WEBHOOK }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
           node -e '
           const fs = require("node:fs");
           (async () => {
             const m = await import("./scripts/discord-notify.mjs");
+            const generalWebhook = process.env.ALERT_WEBHOOK_URL || "";
             const serverWebhook = process.env.DISCORD_SERVER_ALERT_WEBHOOK || "";
             const deployWebhook = process.env.DISCORD_DEPLOYMENT_WEBHOOK || "";
             const healthWebhook = process.env.DISCORD_HEALTH_REPORT_WEBHOOK || "";
 
             console.log("Secret availability check (values never logged):");
-            console.log("- DISCORD_SERVER_ALERT_WEBHOOK:", serverWebhook ? "CONFIGURED" : "MISSING");
-            console.log("- DISCORD_DEPLOYMENT_WEBHOOK:", deployWebhook ? "CONFIGURED" : "MISSING");
-            console.log("- DISCORD_HEALTH_REPORT_WEBHOOK:", healthWebhook ? "CONFIGURED" : "MISSING");
+            console.log("- ALERT_WEBHOOK_URL (#futurenxt_monitor):", generalWebhook ? "CONFIGURED" : "MISSING");
+            console.log("- DISCORD_SERVER_ALERT_WEBHOOK (#server_alerts):", serverWebhook ? "CONFIGURED" : "MISSING");
+            console.log("- DISCORD_DEPLOYMENT_WEBHOOK (#deployment_log):", deployWebhook ? "CONFIGURED" : "MISSING");
+            console.log("- DISCORD_HEALTH_REPORT_WEBHOOK (#daily-health-reports):", healthWebhook ? "CONFIGURED" : "MISSING");
 
             const commit = m.getGitCommitInfo();
             const runUrl = commit.runUrl;
             const now = new Date().toISOString();
             const syntheticTag = commit.shortSha !== "Unavailable" ? `sha-${commit.shortSha}` : "staging-latest";
 
-            console.log("Commit metadata:", commit.shortSha, "Branch:", commit.branch, "Run #:", commit.runNumber);
+            console.log("Commit metadata:", commit.shortSha, "Branch:", commit.branch, "Workflow:", commit.workflowName, "Run #:", commit.runNumber);
 
             const cases = [
               {
                 num: 1,
-                name: "Critical Server Failure",
-                channel: "#server-alerts",
+                name: "General Monitoring Connection",
+                channel: "#futurenxt_monitor",
+                secretName: "ALERT_WEBHOOK_URL",
+                webhook: generalWebhook,
+                buildPayload: () => m.buildGeneralMonitorPayload({
+                  type: "CONNECTED",
+                  environment: "staging [TEST / STAGING]",
+                  component: "General Monitoring Integration (Simulated Test)",
+                  monitorUrl: "https://staging.mymbmart.com/api/health",
+                  serverStatus: "UP (Simulated)",
+                  appStatus: "CONNECTED [TEST / STAGING]",
+                  dbStatus: "UP (12ms Synthetic)",
+                  lastHealthCheck: now,
+                  runUrl,
+                  commit,
+                  titleOverride: "[TEST / STAGING] General Monitoring Connection",
+                  descriptionOverride: "[TEST / STAGING] Simulated connection test for #futurenxt_monitor via ALERT_WEBHOOK_URL. No actual production event occurred.",
+                  timestamp: now,
+                }),
+              },
+              {
+                num: 2,
+                name: "Critical Server Alert",
+                channel: "#server_alerts",
+                secretName: "DISCORD_SERVER_ALERT_WEBHOOK",
                 webhook: serverWebhook,
                 buildPayload: () => m.buildServerAlertPayload({
                   type: "CRITICAL",
                   environment: "staging [TEST / STAGING]",
                   component: "PostgreSQL / API Health Check (Simulated Test)",
                   status: "SIMULATED CRITICAL / UNREACHABLE",
-                  errorDescription: "[TEST / STAGING] Simulated health-check failure for Discord #server-alerts verification. No actual production outage occurred.",
+                  errorType: "SimulatedHealthCheckTimeout",
+                  errorDescription: "[TEST / STAGING] Simulated HTTP 503 health-check failure for #server_alerts verification. No actual production outage occurred.",
+                  httpStatus: 503,
                   monitorUrl: "https://staging.mymbmart.com/api/health",
                   runUrl,
                   commit,
@@ -66,9 +96,10 @@ jobs:
                 }),
               },
               {
-                num: 2,
+                num: 3,
                 name: "Server Recovery",
-                channel: "#server-alerts",
+                channel: "#server_alerts",
+                secretName: "DISCORD_SERVER_ALERT_WEBHOOK",
                 webhook: serverWebhook,
                 buildPayload: () => m.buildServerAlertPayload({
                   type: "RECOVERED",
@@ -76,6 +107,7 @@ jobs:
                   component: "PostgreSQL / API Health Check (Simulated Test)",
                   status: "SIMULATED RECOVERED / HEALTHY",
                   errorDescription: "[TEST / STAGING] Simulated recovery after synthetic probe.",
+                  httpStatus: 200,
                   monitorUrl: "https://staging.mymbmart.com/api/health",
                   runUrl,
                   commit,
@@ -85,9 +117,10 @@ jobs:
                 }),
               },
               {
-                num: 3,
+                num: 4,
                 name: "Deployment Successful",
-                channel: "#deployment-logs",
+                channel: "#deployment_log",
+                secretName: "DISCORD_DEPLOYMENT_WEBHOOK",
                 webhook: deployWebhook,
                 buildPayload: () => m.buildDeploymentPayload({
                   outcome: "SUCCESS",
@@ -104,9 +137,10 @@ jobs:
                 }),
               },
               {
-                num: 4,
+                num: 5,
                 name: "Deployment Failed",
-                channel: "#deployment-logs",
+                channel: "#deployment_log",
+                secretName: "DISCORD_DEPLOYMENT_WEBHOOK",
                 webhook: deployWebhook,
                 buildPayload: () => m.buildDeploymentPayload({
                   outcome: "FAILURE",
@@ -123,9 +157,10 @@ jobs:
                 }),
               },
               {
-                num: 5,
+                num: 6,
                 name: "Automatic Rollback",
-                channel: "#deployment-logs",
+                channel: "#deployment_log",
+                secretName: "DISCORD_DEPLOYMENT_WEBHOOK",
                 webhook: deployWebhook,
                 buildPayload: () => m.buildDeploymentPayload({
                   outcome: "ROLLBACK",
@@ -142,15 +177,17 @@ jobs:
                 }),
               },
               {
-                num: 6,
+                num: 7,
                 name: "Healthy Daily Report",
                 channel: "#daily-health-reports",
+                secretName: "DISCORD_HEALTH_REPORT_WEBHOOK",
                 webhook: healthWebhook,
                 buildPayload: () => m.buildDailyHealthReportPayload({
                   environment: "staging [TEST / STAGING]",
                   healthHttpStatus: 200,
                   backupJobStatus: "success",
                   restoreVerificationStatus: "VERIFIED (Synthetic)",
+                  storageStatus: "S3/R2 Off-Site + Artifact (Synthetic)",
                   lastBackupAt: now,
                   runUrl,
                   commit,
@@ -170,15 +207,17 @@ jobs:
                 }),
               },
               {
-                num: 7,
+                num: 8,
                 name: "Warning Daily Report",
                 channel: "#daily-health-reports",
+                secretName: "DISCORD_HEALTH_REPORT_WEBHOOK",
                 webhook: healthWebhook,
                 buildPayload: () => m.buildDailyHealthReportPayload({
                   environment: "staging [TEST / STAGING]",
                   healthHttpStatus: 200,
                   backupJobStatus: "success",
                   restoreVerificationStatus: "VERIFIED (Synthetic)",
+                  storageStatus: "GitHub Artifact Only (Synthetic)",
                   lastBackupAt: now,
                   runUrl,
                   commit,
@@ -198,15 +237,17 @@ jobs:
                 }),
               },
               {
-                num: 8,
+                num: 9,
                 name: "Unreachable Server Report",
                 channel: "#daily-health-reports",
+                secretName: "DISCORD_HEALTH_REPORT_WEBHOOK",
                 webhook: healthWebhook,
                 buildPayload: () => m.buildDailyHealthReportPayload({
                   environment: "staging [TEST / STAGING]",
                   healthHttpStatus: null,
                   backupJobStatus: "failure",
                   restoreVerificationStatus: "FAILED (Simulated)",
+                  storageStatus: "Unavailable",
                   lastBackupAt: "Unavailable",
                   runUrl,
                   commit,
@@ -226,8 +267,10 @@ jobs:
                     num: c.num,
                     name: c.name,
                     channel: c.channel,
+                    secretName: c.secretName,
                     httpStatus: "MISSING_SECRET",
                     accepted: false,
+                    errorCategory: "missing_webhook",
                     result: "BLOCKED (Missing Secret)",
                   });
                   continue;
@@ -238,8 +281,10 @@ jobs:
                   num: c.num,
                   name: c.name,
                   channel: c.channel,
+                  secretName: c.secretName,
                   httpStatus: res.status != null ? String(res.status) : (res.reason || "ERR"),
                   accepted: Boolean(res.sent),
+                  errorCategory: res.errorCategory || "None",
                   result: res.sent ? "ACCEPTED" : `FAILED (${res.error || res.reason || "HTTP Error"})`,
                 });
               } catch (err) {
@@ -247,17 +292,19 @@ jobs:
                   num: c.num,
                   name: c.name,
                   channel: c.channel,
+                  secretName: c.secretName,
                   httpStatus: "EXCEPTION",
                   accepted: false,
+                  errorCategory: "exception",
                   result: `FAILED (${err?.message || "Unexpected error"})`,
                 });
               }
               await new Promise((r) => setTimeout(r, 400));
             }
 
-            console.log("\n=== DISCORD LIVE NOTIFICATION TEST RESULTS ===");
+            console.log("\n=== DISCORD 4-CHANNEL LIVE NOTIFICATION TEST RESULTS ===");
             for (const r of results) {
-              console.log(`#${r.num} [${r.channel}] ${r.name}: HTTP ${r.httpStatus} | Accepted=${r.accepted} | ${r.result}`);
+              console.log(`#${r.num} [${r.channel}] (${r.secretName}) ${r.name}: HTTP ${r.httpStatus} | Accepted=${r.accepted} | Category=${r.errorCategory} | ${r.result}`);
             }
 
             const acceptedCount = results.filter((r) => r.accepted).length;
@@ -266,12 +313,12 @@ jobs:
 
             if (process.env.GITHUB_STEP_SUMMARY) {
               const lines = [
-                "### Discord Live Notification Test Results",
+                "### Discord 4-Channel Live Notification Test Results",
                 "",
-                "| # | Notification | Discord Channel | HTTP Status | Accepted | Result |",
-                "|---|---|---|---|---|---|",
+                "| # | Notification | Target Channel | Webhook Secret | HTTP Status | Accepted | Error Category | Result |",
+                "|---|---|---|---|---|---|---|---|",
                 ...results.map(
-                  (r) => `| ${r.num} | ${r.name} | ${r.channel} | ${r.httpStatus} | ${r.accepted ? "Yes" : "No"} | ${r.result} |`
+                  (r) => `| ${r.num} | ${r.name} | ${r.channel} | \`${r.secretName}\` | ${r.httpStatus} | ${r.accepted ? "Yes" : "No"} | ${r.errorCategory} | ${r.result} |`
                 ),
                 "",
                 `**Summary:** ${acceptedCount} / ${results.length} accepted by Discord (${failedCount} failed).`,

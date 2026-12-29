@@ -5,6 +5,9 @@ on:
     - cron: '*/15 * * * *'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   uptime-and-health:
     name: Uptime, API & Database Health Monitor
@@ -34,7 +37,22 @@ jobs:
           PROD_URL: ${{ vars.PROD_URL || 'https://mymbmart.com' }}
           EVENT_NAME: ${{ github.event_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: node scripts/discord-notify.mjs server-alert
+
+      - name: Notify #futurenxt_monitor on Status or Transition
+        if: always()
+        continue-on-error: true
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          JOB_STATUS: ${{ job.status }}
+          PROD_URL: ${{ vars.PROD_URL || 'https://mymbmart.com' }}
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node scripts/discord-notify.mjs general-monitor
 
   security-audit:
     name: Scheduled Dependency Security Scan
