@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -155,7 +156,7 @@ export function buildGeneralMonitorPayload({
   const descMap = {
     CONNECTED: 'General monitoring integration is connected and ready to report MegaBachatMart status.',
     STARTED: 'Automated platform monitoring run started.',
-    HEALTHY: 'All monitored endpoints and core services are operating normally.',
+    HEALTHY: 'GREEN – MegaBachatMart system is operating normally.',
     RECOVERED: 'Monitoring detected full recovery of MegaBachatMart services.',
     WARNING: 'Monitoring detected degraded performance or non-critical service warnings.',
     UNAVAILABLE: 'Monitoring detected that MegaBachatMart is unreachable or failing critical checks.',
@@ -203,10 +204,12 @@ export function buildGeneralMonitorPayload({
  * @param {Record<string, any>} opts
  */
 export function buildServerAlertPayload({
-  type, // 'CRITICAL' | 'WARNING' | 'RECOVERED'
+  type, // 'CRITICAL' | 'WARNING' | 'RECOVERED' | 'HEALTHY'
   environment = 'production',
   component = 'Application / Health Monitor',
   status = undefined,
+  dbStatus = 'Unavailable',
+  redisStatus = 'Unavailable',
   errorType = undefined,
   errorDescription = undefined,
   httpStatus = undefined,
@@ -219,20 +222,25 @@ export function buildServerAlertPayload({
 }) {
   const isCritical = type === 'CRITICAL';
   const isWarning = type === 'WARNING';
+  const isRecovered = type === 'RECOVERED';
   const title =
     titleOverride ||
     (isCritical
       ? 'MEGABACHATMART SERVER MONITOR — CRITICAL'
       : isWarning
       ? 'MEGABACHATMART SERVER MONITOR — WARNING'
-      : 'MEGABACHATMART SERVER MONITOR — RECOVERED');
+      : isRecovered
+      ? 'MEGABACHATMART SERVER MONITOR — RECOVERED'
+      : 'MEGABACHATMART SERVER MONITOR — OPERATIONAL');
   const description =
     descriptionOverride ||
     (isCritical
       ? 'Critical health or API availability failure detected on MegaBachatMart. Immediate investigation recommended.'
       : isWarning
       ? 'Non-critical server warning or elevated latency detected on MegaBachatMart.'
-      : 'Automated monitoring has detected successful recovery. All probed endpoints and services are responding normally.');
+      : isRecovered
+      ? 'Automated monitoring has detected successful recovery. All probed endpoints and services are responding normally.'
+      : 'GREEN – All monitored server services are operational.');
 
   const color = isCritical
     ? DISCORD_COLORS.CRITICAL
@@ -253,10 +261,12 @@ export function buildServerAlertPayload({
           field('Application', 'MegaBachatMart', true),
           field('Environment', environment, true),
           field('Host', extractHost(monitorUrl), true),
-          field('Severity', isCritical ? 'CRITICAL' : isWarning ? 'WARNING' : 'INFO (RECOVERED)', true),
+          field('Severity', isCritical ? 'CRITICAL' : isWarning ? 'WARNING' : isRecovered ? 'INFO (RECOVERED)' : 'HEALTHY', true),
           field('Affected Component', component, true),
-          field('Notification Status', status || (isCritical ? 'DOWN / DEGRADED' : isWarning ? 'WARNING' : 'HEALTHY'), true),
-          field('HTTP Status', httpStatus != null ? String(httpStatus) : 'Unavailable', true),
+          field('Server / API Status', status || (isCritical ? 'DOWN / DEGRADED' : isWarning ? 'WARNING' : 'OPERATIONAL'), true),
+          field('Database Status', dbStatus, true),
+          field('Redis Status', redisStatus, true),
+          field('Response Status', httpStatus != null ? `HTTP ${httpStatus}` : 'Unavailable', true),
           field('Endpoint / URL', sanitizeUrl(monitorUrl), true),
           field('Commit Author', commit?.author || 'Unavailable', true),
           field('Triggered By', commit?.triggeredBy || 'Unavailable', true),
@@ -286,6 +296,7 @@ export function buildServerAlertPayload({
 export function buildDeploymentPayload({
   outcome, // 'STARTED' | 'SUCCESS' | 'FAILURE' | 'ROLLBACK'
   environment = 'production',
+  deployMode = 'production', // 'production' | 'ci_only'
   commitSha = undefined,
   imageTag = 'latest',
   deployStatus = undefined,
@@ -304,15 +315,20 @@ export function buildDeploymentPayload({
       : outcome === 'FAILURE'
       ? 'FAILURE'
       : 'SUCCESS';
+  const isCiOnly = deployMode === 'ci_only';
   const titleMap = {
-    STARTED: 'MEGABACHATMART — DEPLOYMENT STARTED',
-    SUCCESS: 'MEGABACHATMART — DEPLOYMENT SUCCESSFUL',
-    FAILURE: 'MEGABACHATMART — DEPLOYMENT FAILED',
+    STARTED: isCiOnly ? 'MEGABACHATMART — CI / BUILD VERIFICATION STARTED' : 'MEGABACHATMART — DEPLOYMENT STARTED',
+    SUCCESS: isCiOnly ? 'MEGABACHATMART — CI / BUILD VERIFICATION PASSED' : 'MEGABACHATMART — DEPLOYMENT SUCCESSFUL',
+    FAILURE: isCiOnly ? 'MEGABACHATMART — CI / BUILD VERIFICATION FAILED' : 'MEGABACHATMART — DEPLOYMENT FAILED',
     ROLLBACK: 'MEGABACHATMART — AUTOMATIC ROLLBACK',
   };
   const descMap = {
-    STARTED: 'Production deployment pipeline has started for the verified container image.',
-    SUCCESS: 'New container image deployed and passed all post-deployment health & smoke checks.',
+    STARTED: isCiOnly
+      ? 'CI/build verification stage started (production SSH deployment skipped).'
+      : 'Production deployment pipeline has started for the verified container image.',
+    SUCCESS: isCiOnly
+      ? 'GREEN – CI/build verification passed. Production SSH deployment was skipped (SSH secrets not configured).'
+      : 'GREEN – Deployment completed successfully. All deployment checks passed.',
     FAILURE: 'Production deployment or post-deploy verification failed.',
     ROLLBACK: 'Post-deploy /api/health verification failed. Automatic rollback guard reverted to the previous healthy image.',
   };
@@ -445,6 +461,11 @@ export function buildDailyHealthReportPayload({
     : DISCORD_COLORS.HEALTHY;
 
   const summaryStatus = hasCritical ? 'CRITICAL' : hasWarning ? 'WARNING' : 'HEALTHY';
+  const apiAvailability = healthHttpStatus != null ? `HTTP ${healthHttpStatus}` : 'UNAVAILABLE';
+  const defaultDesc =
+    summaryStatus === 'HEALTHY'
+      ? `GREEN – MegaBachatMart is healthy. All monitored services are operating normally (${apiAvailability}).`
+      : `Platform telemetry, database/Redis diagnostics, and backup verification summary (${apiAvailability}).`;
 
   return {
     username: 'MegaBachatMart Health Monitor',
@@ -454,18 +475,13 @@ export function buildDailyHealthReportPayload({
           titleOverride || `MEGABACHATMART — DAILY HEALTH & BACKUP REPORT (${summaryStatus})`,
           256
         ),
-        description: clampText(
-          descriptionOverride ||
-            `Automated daily platform telemetry, database/Redis diagnostics, and backup restoration summary${
-              healthHttpStatus ? ` (HTTP ${healthHttpStatus})` : ''
-            }.`,
-          4096
-        ),
+        description: clampText(descriptionOverride || defaultDesc, 4096),
         color,
         fields: [
           field('Application', 'MegaBachatMart', true),
           field('Environment', environment, true),
           field('Overall Health', overallHealth, true),
+          field('API Availability', apiAvailability, true),
           field('PostgreSQL', dbStatus, true),
           field('Redis Cache', redisStatus, true),
           field('Routing Engine', routingStatus, true),
@@ -560,6 +576,14 @@ export async function sendDiscordPayload(webhookUrl, payload, opts = {}) {
 
       const detail = bodyText ? `: ${bodyText.slice(0, 120)}` : '';
       console.warn(`Discord webhook returned HTTP ${res.status} (${errorCategory})${detail}`);
+      if (process.env.GITHUB_STEP_SUMMARY) {
+        try {
+          fs.appendFileSync(
+            process.env.GITHUB_STEP_SUMMARY,
+            `\n> **Discord Notification Warning:** Delivery failed with HTTP ${res.status} (\`${errorCategory}\`).\n`
+          );
+        } catch {}
+      }
       return {
         sent: false,
         status: res.status,
@@ -574,6 +598,14 @@ export async function sendDiscordPayload(webhookUrl, payload, opts = {}) {
         continue;
       }
       console.warn(`Discord notification skipped: ${msg}`);
+      if (process.env.GITHUB_STEP_SUMMARY) {
+        try {
+          fs.appendFileSync(
+            process.env.GITHUB_STEP_SUMMARY,
+            `\n> **Discord Notification Warning:** Network error (\`${msg}\`).\n`
+          );
+        } catch {}
+      }
       return {
         sent: false,
         status: null,
@@ -593,11 +625,11 @@ export async function sendDiscordPayload(webhookUrl, payload, opts = {}) {
   };
 }
 
-async function fetchPreviousMonitorConclusion() {
+async function fetchLatestWorkflowRun(workflowFile) {
   try {
     if (process.env.GITHUB_TOKEN && process.env.GITHUB_API_URL && process.env.GITHUB_REPOSITORY) {
       const apiRes = await fetch(
-        `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/monitor.yml/runs?per_page=5&status=completed`,
+        `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${workflowFile}/runs?per_page=5&status=completed`,
         {
           headers: {
             Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
@@ -608,14 +640,18 @@ async function fetchPreviousMonitorConclusion() {
       );
       if (apiRes.ok) {
         const data = await apiRes.json();
-        const prev = (data.workflow_runs || []).find(
+        return (data.workflow_runs || []).find(
           (r) => String(r.id) !== String(process.env.GITHUB_RUN_ID)
-        );
-        return prev?.conclusion || null;
+        ) || null;
       }
     }
   } catch {}
   return null;
+}
+
+async function fetchPreviousMonitorConclusion() {
+  const prev = await fetchLatestWorkflowRun('monitor.yml');
+  return prev?.conclusion || null;
 }
 
 async function probeHealthEndpoint(baseUrl) {
@@ -653,14 +689,14 @@ async function runCli() {
 
     let monitorType = null;
     if (status !== 'success') {
-      if (prevConclusion !== 'failure' || process.env.EVENT_NAME === 'workflow_dispatch') {
+      if (prevConclusion !== 'failure' || process.env.EVENT_NAME === 'workflow_dispatch' || process.env.EVENT_NAME === 'push') {
         monitorType = 'UNAVAILABLE';
       } else {
         console.log('Suppressing duplicate #futurenxt_monitor outage alert (previous run also failed).');
       }
     } else if (prevConclusion === 'failure') {
       monitorType = 'RECOVERED';
-    } else if (process.env.EVENT_NAME === 'workflow_dispatch') {
+    } else if (process.env.EVENT_NAME === 'workflow_dispatch' || process.env.EVENT_NAME === 'push') {
       monitorType = healthData?.status === 'DEGRADED' ? 'WARNING' : 'HEALTHY';
     } else {
       console.log('Monitoring healthy and no transition; skipping #futurenxt_monitor routine ping.');
@@ -693,15 +729,27 @@ async function runCli() {
     const status = process.env.JOB_STATUS || 'failure';
     const prodUrl = process.env.PROD_URL || 'https://mymbmart.com';
     const prevConclusion = await fetchPreviousMonitorConclusion();
+    const { healthData, healthHttpStatus } = await probeHealthEndpoint(prodUrl);
+    const dbCheck = healthData?.checks?.database;
+    const redisCheck = healthData?.checks?.redis;
+    const dbStatus = dbCheck?.status
+      ? `${dbCheck.status}${dbCheck.latencyMs != null ? ` (${dbCheck.latencyMs}ms)` : ''}`
+      : 'Unavailable';
+    const redisStatus = redisCheck?.status
+      ? `${redisCheck.status}${redisCheck.latencyMs != null ? ` (${redisCheck.latencyMs}ms)` : ''}`
+      : 'Unavailable';
 
     let payload = null;
-    if (status !== 'success') {
-      if (prevConclusion !== 'failure' || process.env.EVENT_NAME === 'workflow_dispatch') {
+    if (status !== 'success' || dbCheck?.status === 'DOWN' || redisCheck?.status === 'DOWN') {
+      if (prevConclusion !== 'failure' || process.env.EVENT_NAME === 'workflow_dispatch' || process.env.EVENT_NAME === 'push') {
         payload = buildServerAlertPayload({
           type: 'CRITICAL',
           environment: 'production',
           component: 'API / Database / Redis Health Check',
           status: 'CRITICAL / UNREACHABLE',
+          dbStatus,
+          redisStatus,
+          httpStatus: healthHttpStatus,
           errorType: 'HealthCheckFailure',
           errorDescription: `Production monitoring job finished with status "${status}". Check ${prodUrl}/api/health.`,
           monitorUrl: prodUrl,
@@ -716,8 +764,23 @@ async function runCli() {
         type: 'RECOVERED',
         environment: 'production',
         component: 'API / Database / Redis Health Check',
-        status: 'HEALTHY',
-        httpStatus: 200,
+        status: 'OPERATIONAL (RECOVERED)',
+        dbStatus,
+        redisStatus,
+        httpStatus: healthHttpStatus ?? 200,
+        monitorUrl: prodUrl,
+        runUrl,
+        commit,
+      });
+    } else if (process.env.EVENT_NAME === 'workflow_dispatch' || process.env.EVENT_NAME === 'push') {
+      payload = buildServerAlertPayload({
+        type: healthData?.status === 'DEGRADED' ? 'WARNING' : 'HEALTHY',
+        environment: 'production',
+        component: 'API / Database / Redis Health Check',
+        status: healthData?.status === 'DEGRADED' ? 'DEGRADED' : 'OPERATIONAL',
+        dbStatus,
+        redisStatus,
+        httpStatus: healthHttpStatus,
         monitorUrl: prodUrl,
         runUrl,
         commit,
@@ -738,6 +801,7 @@ async function runCli() {
     }
     const jobStatus = process.env.STATUS || 'success';
     const deployOutcome = process.env.DEPLOY_OUTCOME;
+    const deployMode = process.env.DEPLOY_MODE === 'ci_only' ? 'ci_only' : 'production';
     const smokeOutcome = process.env.SMOKE_OUTCOME;
 
     const outcome =
@@ -752,6 +816,7 @@ async function runCli() {
     const payload = buildDeploymentPayload({
       outcome,
       environment: 'production',
+      deployMode,
       commitSha: commit.fullSha,
       imageTag: process.env.IMAGE_TAG || 'latest',
       deployStatus: jobStatus.toUpperCase(),
@@ -763,6 +828,44 @@ async function runCli() {
           : smokeOutcome === 'failure'
           ? 'Post-deploy smoke check failed'
           : 'Not required',
+      runUrl,
+      commit,
+    });
+    await sendDiscordPayload(webhook, payload);
+    return;
+  }
+
+  if (mode === 'hourly-health') {
+    const webhook = process.env.DISCORD_HEALTH_REPORT_WEBHOOK;
+    if (!webhook) {
+      console.log('Skipping #daily-health-reports: DISCORD_HEALTH_REPORT_WEBHOOK not configured.');
+      return;
+    }
+    const baseUrl = (process.env.PROD_URL || 'https://mymbmart.com').replace(/\/$/, '');
+    const { healthData, healthHttpStatus } = await probeHealthEndpoint(baseUrl);
+    const latestBackupRun = await fetchLatestWorkflowRun('backup-and-restore-test.yml');
+
+    const backupJobStatus =
+      latestBackupRun?.conclusion === 'success'
+        ? 'success'
+        : latestBackupRun?.conclusion === 'failure'
+        ? 'failure'
+        : 'unavailable';
+    const restoreVerificationStatus =
+      backupJobStatus === 'success' ? 'VERIFIED' : backupJobStatus === 'failure' ? 'FAILED' : 'Unavailable';
+    const lastBackupAt =
+      backupJobStatus === 'success' && latestBackupRun?.updated_at
+        ? latestBackupRun.updated_at
+        : 'Unavailable';
+
+    const payload = buildDailyHealthReportPayload({
+      environment: 'production',
+      healthData,
+      healthHttpStatus,
+      backupJobStatus,
+      restoreVerificationStatus,
+      lastBackupAt,
+      storageStatus: 'Unavailable',
       runUrl,
       commit,
     });

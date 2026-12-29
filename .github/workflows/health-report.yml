@@ -1,0 +1,33 @@
+name: MegaBachatMart Hourly Read-Only Health Report
+
+on:
+  schedule:
+    # Hourly at minute 0 of every UTC hour
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hourly-health-report:
+    name: Hourly Read-Only Health & Telemetry Report
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Probe Read-Only Health & Send Report to #daily-health-reports
+        continue-on-error: true
+        env:
+          DISCORD_HEALTH_REPORT_WEBHOOK: ${{ secrets.DISCORD_HEALTH_REPORT_WEBHOOK }}
+          PROD_URL: ${{ vars.PROD_URL || 'https://mymbmart.com' }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node scripts/discord-notify.mjs hourly-health

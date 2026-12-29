@@ -91,6 +91,21 @@ test('Staging Test 1 & 2: Server Alert CRITICAL and RECOVERED Discord embeds wit
   assert.match(recovered.embeds[0].description, /successful recovery/i);
   assert.ok(recovered.embeds[0].fields.some((f) => f.name === 'Triggered By' && f.value === 'Nishant_Singh'));
   assert.ok(recovered.embeds[0].fields.some((f) => f.name === 'Commit & Run Details' && f.value.includes('main')));
+
+  const healthyServer = buildServerAlertPayload({
+    type: 'HEALTHY',
+    environment: 'production',
+    dbStatus: 'UP (10ms)',
+    redisStatus: 'UP (5ms)',
+    httpStatus: 200,
+    monitorUrl: 'https://mymbmart.com/api/health',
+    commit: SAMPLE_COMMIT,
+  });
+  assertEmbedLimits(healthyServer);
+  assert.equal(healthyServer.embeds[0].color, DISCORD_COLORS.HEALTHY);
+  assert.match(healthyServer.embeds[0].description, /All monitored server services are operational/);
+  assert.ok(healthyServer.embeds[0].fields.some((f) => f.name === 'Database Status' && f.value === 'UP (10ms)'));
+  assert.ok(healthyServer.embeds[0].fields.some((f) => f.name === 'Redis Status' && f.value === 'UP (5ms)'));
 });
 
 test('Staging Test 3, 4 & 5: Deployment SUCCESS, FAILURE, and AUTOMATIC ROLLBACK embeds with full commit info', () => {
@@ -131,6 +146,15 @@ test('Staging Test 3, 4 & 5: Deployment SUCCESS, FAILURE, and AUTOMATIC ROLLBACK
   assertEmbedLimits(rollback);
   assert.equal(rollback.embeds[0].title, 'MEGABACHATMART — AUTOMATIC ROLLBACK');
   assert.equal(rollback.embeds[0].color, DISCORD_COLORS.WARNING);
+
+  const ciOnly = buildDeploymentPayload({
+    outcome: 'SUCCESS',
+    environment: 'production',
+    deployMode: 'ci_only',
+    commit: SAMPLE_COMMIT,
+  });
+  assertEmbedLimits(ciOnly);
+  assert.equal(ciOnly.embeds[0].title, 'MEGABACHATMART — CI / BUILD VERIFICATION PASSED');
 });
 
 test('Staging Test 6, 7 & 8: Daily Health Report HEALTHY, WARNING, and UNREACHABLE embeds', () => {

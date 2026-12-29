@@ -20,6 +20,9 @@ test('CI, backup, and monitor workflows are valid YAML with verified rollback, r
   const liveTestDoc = yaml.load(
     fs.readFileSync(path.resolve('.github/workflows/discord-live-test.yml'), 'utf8')
   ) as any;
+  const hourlyDoc = yaml.load(
+    fs.readFileSync(path.resolve('.github/workflows/health-report.yml'), 'utf8')
+  ) as any;
 
   assert.ok(liveTestDoc?.on?.workflow_dispatch !== undefined);
   assert.equal(liveTestDoc?.on?.push, undefined);
@@ -41,7 +44,8 @@ test('CI, backup, and monitor workflows are valid YAML with verified rollback, r
   assert.match(prodSteps, /discord-notify\.mjs deployment/);
   assert.match(prodSteps, /"continue-on-error":true/);
 
-  assert.ok(backupDoc?.on?.schedule?.[0]?.cron);
+  assert.equal(backupDoc?.on?.schedule?.[0]?.cron, '0 2 * * *');
+  assert.equal(backupDoc?.on?.push, undefined);
   assert.ok(backupDoc?.jobs?.['backup-and-restore-verify']);
   const backupSteps = JSON.stringify(backupDoc.jobs['backup-and-restore-verify'].steps);
   assert.match(backupSteps, /verify-backup-restore\.mjs/);
@@ -51,6 +55,15 @@ test('CI, backup, and monitor workflows are valid YAML with verified rollback, r
   assert.match(backupSteps, /discord-notify\.mjs daily-health/);
   assert.match(backupSteps, /"continue-on-error":true/);
 
+  assert.equal(hourlyDoc?.on?.schedule?.[0]?.cron, '0 * * * *');
+  assert.equal(hourlyDoc?.on?.push, undefined);
+  const hourlySteps = JSON.stringify(hourlyDoc?.jobs?.['hourly-health-report']?.steps);
+  assert.match(hourlySteps, /DISCORD_HEALTH_REPORT_WEBHOOK/);
+  assert.match(hourlySteps, /discord-notify\.mjs hourly-health/);
+  assert.doesNotMatch(hourlySteps, /verify-backup-restore\.mjs|pg_dump|psql/);
+  assert.match(hourlySteps, /"continue-on-error":true/);
+
+  assert.deepEqual(monitorDoc?.on?.push?.branches, ['main']);
   assert.ok(monitorDoc?.on?.schedule?.[0]?.cron);
   const monitorSteps = JSON.stringify(monitorDoc.jobs['uptime-and-health'].steps);
   assert.match(monitorSteps, /ci-smoke-check\.mjs/);
