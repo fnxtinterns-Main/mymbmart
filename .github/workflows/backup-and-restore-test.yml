@@ -57,16 +57,20 @@ jobs:
           node scripts/verify-backup-restore.mjs
 
       - name: Backup Production Database & Verify Restore (When PROD_DATABASE_URL Is Set)
-        if: ${{ secrets.PROD_DATABASE_URL != '' }}
         env:
           SOURCE_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
           RESTORE_TEST_DATABASE_URL: postgresql://postgres:mbm_backup_test_password@127.0.0.1:5432/megabachatmart_restore_test
           BACKUP_DIR: /tmp/mbm-prod-backups
-        run: node scripts/verify-backup-restore.mjs
+        run: |
+          if [ -z "${SOURCE_DATABASE_URL:-}" ]; then
+            echo "PROD_DATABASE_URL not configured; skipping production backup step."
+            exit 0
+          fi
+          node scripts/verify-backup-restore.mjs
 
       - name: Upload Off-Site Backup to S3/R2 (When Configured)
-        if: ${{ secrets.PROD_DATABASE_URL != '' && secrets.BACKUP_S3_BUCKET != '' }}
         env:
+          SOURCE_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
           AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ${{ vars.BACKUP_AWS_REGION || 'ap-south-1' }}
@@ -74,6 +78,10 @@ jobs:
           S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
         run: |
           set -euo pipefail
+          if [ -z "${SOURCE_DATABASE_URL:-}" ] || [ -z "${S3_BUCKET:-}" ]; then
+            echo "Off-site backup credentials not configured; skipping S3/R2 upload."
+            exit 0
+          fi
           shopt -s nullglob
           files=(/tmp/mbm-prod-backups/*.sql.gz)
           if [ ${#files[@]} -eq 0 ]; then

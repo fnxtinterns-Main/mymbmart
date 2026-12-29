@@ -33,32 +33,36 @@ jobs:
             const deployWebhook = process.env.DISCORD_DEPLOYMENT_WEBHOOK || "";
             const healthWebhook = process.env.DISCORD_HEALTH_REPORT_WEBHOOK || "";
 
-            console.log("Secret availability (values hidden):");
+            console.log("Secret availability check (values never logged):");
             console.log("- DISCORD_SERVER_ALERT_WEBHOOK:", serverWebhook ? "CONFIGURED" : "MISSING");
             console.log("- DISCORD_DEPLOYMENT_WEBHOOK:", deployWebhook ? "CONFIGURED" : "MISSING");
             console.log("- DISCORD_HEALTH_REPORT_WEBHOOK:", healthWebhook ? "CONFIGURED" : "MISSING");
 
-            const runUrl =
-              process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
-                ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
-                : undefined;
+            const commit = m.getGitCommitInfo();
+            const runUrl = commit.runUrl;
+            const now = new Date().toISOString();
+            const syntheticTag = commit.shortSha !== "Unavailable" ? `sha-${commit.shortSha}` : "staging-latest";
 
-            const env = "TEST / STAGING";
+            console.log("Commit metadata:", commit.shortSha, "Branch:", commit.branch, "Run #:", commit.runNumber);
+
             const cases = [
               {
                 num: 1,
                 name: "Critical Server Failure",
                 channel: "#server-alerts",
                 webhook: serverWebhook,
-                payload: m.buildServerAlertPayload({
+                buildPayload: () => m.buildServerAlertPayload({
                   type: "CRITICAL",
-                  environment: env,
-                  component: "API / Database Health Monitor (Simulated)",
-                  status: "CRITICAL (SIMULATED TEST)",
+                  environment: "staging [TEST / STAGING]",
+                  component: "PostgreSQL / API Health Check (Simulated Test)",
+                  status: "SIMULATED CRITICAL / UNREACHABLE",
+                  errorDescription: "[TEST / STAGING] Simulated health-check failure for Discord #server-alerts verification. No actual production outage occurred.",
                   monitorUrl: "https://staging.mymbmart.com/api/health",
                   runUrl,
+                  commit,
                   titleOverride: "[TEST / STAGING] Critical Server Alert",
-                  descriptionOverride: "[TEST / STAGING] Simulated critical server alert test. No actual production outage occurred.",
+                  descriptionOverride: "[TEST / STAGING] Simulated critical server failure notification for live Discord channel verification. No actual production outage occurred.",
+                  timestamp: now,
                 }),
               },
               {
@@ -66,49 +70,56 @@ jobs:
                 name: "Server Recovery",
                 channel: "#server-alerts",
                 webhook: serverWebhook,
-                payload: m.buildServerAlertPayload({
+                buildPayload: () => m.buildServerAlertPayload({
                   type: "RECOVERED",
-                  environment: env,
-                  component: "API / Database Health Monitor (Simulated)",
-                  status: "HEALTHY (SIMULATED RECOVERY)",
+                  environment: "staging [TEST / STAGING]",
+                  component: "PostgreSQL / API Health Check (Simulated Test)",
+                  status: "SIMULATED RECOVERED / HEALTHY",
+                  errorDescription: "[TEST / STAGING] Simulated recovery after synthetic probe.",
                   monitorUrl: "https://staging.mymbmart.com/api/health",
                   runUrl,
+                  commit,
                   titleOverride: "[TEST / STAGING] Server Recovered",
-                  descriptionOverride: "[TEST / STAGING] Simulated recovery notification test. Monitoring detected successful recovery.",
+                  descriptionOverride: "[TEST / STAGING] Simulated recovery notification confirming monitoring has detected recovery. No actual production incident occurred.",
+                  timestamp: now,
                 }),
               },
               {
                 num: 3,
-                name: "Successful Deployment",
+                name: "Deployment Successful",
                 channel: "#deployment-logs",
                 webhook: deployWebhook,
-                payload: m.buildDeploymentPayload({
+                buildPayload: () => m.buildDeploymentPayload({
                   outcome: "SUCCESS",
-                  environment: env,
-                  commitSha: "stgtest1",
-                  imageTag: "sha-stgtest1",
-                  deployStatus: "SUCCESS (TEST)",
+                  environment: "staging [TEST / STAGING]",
+                  commitSha: commit.fullSha,
+                  imageTag: syntheticTag,
+                  deployStatus: "SIMULATED SUCCESS",
                   rollbackStatus: "Not Required",
                   runUrl,
+                  commit,
                   titleOverride: "[TEST / STAGING] Deployment Successful",
-                  descriptionOverride: "[TEST / STAGING] Simulated successful deployment notification. No production deploy occurred.",
+                  descriptionOverride: "[TEST / STAGING] Simulated successful deployment notification using actual Git commit metadata. No actual production deployment occurred.",
+                  timestamp: now,
                 }),
               },
               {
                 num: 4,
-                name: "Failed Deployment",
+                name: "Deployment Failed",
                 channel: "#deployment-logs",
                 webhook: deployWebhook,
-                payload: m.buildDeploymentPayload({
+                buildPayload: () => m.buildDeploymentPayload({
                   outcome: "FAILURE",
-                  environment: env,
-                  commitSha: "stgtest2",
-                  imageTag: "sha-stgtest2",
-                  deployStatus: "FAILED (TEST)",
-                  rollbackStatus: "Not Triggered (Simulated)",
+                  environment: "staging [TEST / STAGING]",
+                  commitSha: commit.fullSha,
+                  imageTag: syntheticTag,
+                  deployStatus: "SIMULATED FAILURE",
+                  rollbackStatus: "Not Required (Simulated)",
                   runUrl,
+                  commit,
                   titleOverride: "[TEST / STAGING] Deployment Failed",
-                  descriptionOverride: "[TEST / STAGING] Simulated deployment failure notification. No actual production failure occurred.",
+                  descriptionOverride: "[TEST / STAGING] Simulated deployment failure notification for live Discord channel verification. No actual deployment failed.",
+                  timestamp: now,
                 }),
               },
               {
@@ -116,16 +127,18 @@ jobs:
                 name: "Automatic Rollback",
                 channel: "#deployment-logs",
                 webhook: deployWebhook,
-                payload: m.buildDeploymentPayload({
+                buildPayload: () => m.buildDeploymentPayload({
                   outcome: "ROLLBACK",
-                  environment: env,
-                  commitSha: "stgtest3",
-                  imageTag: "sha-stgtest3",
-                  deployStatus: "ROLLED BACK (TEST)",
-                  rollbackStatus: "Simulated rollback to sha-prev000",
+                  environment: "staging [TEST / STAGING]",
+                  commitSha: commit.fullSha,
+                  imageTag: syntheticTag,
+                  deployStatus: "SIMULATED ROLLBACK",
+                  rollbackStatus: "Simulated automatic rollback to previous healthy image",
                   runUrl,
+                  commit,
                   titleOverride: "[TEST / STAGING] Automatic Rollback",
-                  descriptionOverride: "[TEST / STAGING] Simulated automatic rollback notification. No production containers were modified.",
+                  descriptionOverride: "[TEST / STAGING] Simulated automatic rollback notification for live Discord channel verification. No actual rollback occurred.",
+                  timestamp: now,
                 }),
               },
               {
@@ -133,20 +146,24 @@ jobs:
                 name: "Healthy Daily Report",
                 channel: "#daily-health-reports",
                 webhook: healthWebhook,
-                payload: m.buildDailyHealthReportPayload({
-                  environment: env,
+                buildPayload: () => m.buildDailyHealthReportPayload({
+                  environment: "staging [TEST / STAGING]",
                   healthHttpStatus: 200,
                   backupJobStatus: "success",
+                  restoreVerificationStatus: "VERIFIED (Synthetic)",
+                  lastBackupAt: now,
                   runUrl,
-                  titleOverride: "[TEST / STAGING] Daily Health & Backup Report (HEALTHY)",
-                  descriptionOverride: "[TEST / STAGING] Synthetic healthy daily telemetry & backup verification test.",
+                  commit,
+                  titleOverride: "[TEST / STAGING] Healthy Daily Report",
+                  descriptionOverride: "[TEST / STAGING] Synthetic healthy daily report (PostgreSQL UP, Redis UP, Queue Healthy, Backup Verified) for live Discord verification.",
+                  timestamp: now,
                   healthData: {
                     status: "HEALTHY",
                     checks: {
-                      database: { status: "UP", latencyMs: 18 },
-                      redis: { status: "UP", latencyMs: 9 },
-                      routingEngine: { registeredShops: 2 },
-                      stockLedger: { productCount: 12, inventoryRows: 24 },
+                      database: { status: "UP", latencyMs: 14 },
+                      redis: { status: "UP", latencyMs: 8 },
+                      routingEngine: { status: "UP", registeredShops: 4 },
+                      stockLedger: { productCount: 48, inventoryRows: 120 },
                       queueWorker: { pendingCount: 0, processingCount: 0, failedCount: 0 },
                     },
                   },
@@ -157,20 +174,24 @@ jobs:
                 name: "Warning Daily Report",
                 channel: "#daily-health-reports",
                 webhook: healthWebhook,
-                payload: m.buildDailyHealthReportPayload({
-                  environment: env,
+                buildPayload: () => m.buildDailyHealthReportPayload({
+                  environment: "staging [TEST / STAGING]",
                   healthHttpStatus: 200,
                   backupJobStatus: "success",
+                  restoreVerificationStatus: "VERIFIED (Synthetic)",
+                  lastBackupAt: now,
                   runUrl,
-                  titleOverride: "[TEST / STAGING] Daily Health & Backup Report (WARNING)",
-                  descriptionOverride: "[TEST / STAGING] Synthetic warning daily report (Redis unconfigured, queue warning).",
+                  commit,
+                  titleOverride: "[TEST / STAGING] Warning Daily Report",
+                  descriptionOverride: "[TEST / STAGING] Synthetic warning daily report (Redis UNCONFIGURED, Queue Warning). Synthetic test data only.",
+                  timestamp: now,
                   healthData: {
                     status: "DEGRADED",
                     checks: {
-                      database: { status: "UP", latencyMs: 42 },
+                      database: { status: "UP", latencyMs: 28 },
                       redis: { status: "UNCONFIGURED", latencyMs: null },
-                      routingEngine: { registeredShops: 2 },
-                      stockLedger: { productCount: 12, inventoryRows: 24 },
+                      routingEngine: { status: "UP", registeredShops: 4 },
+                      stockLedger: { productCount: 48, inventoryRows: 120 },
                       queueWorker: { pendingCount: 5, processingCount: 1, failedCount: 2 },
                     },
                   },
@@ -181,13 +202,17 @@ jobs:
                 name: "Unreachable Server Report",
                 channel: "#daily-health-reports",
                 webhook: healthWebhook,
-                payload: m.buildDailyHealthReportPayload({
-                  environment: env,
+                buildPayload: () => m.buildDailyHealthReportPayload({
+                  environment: "staging [TEST / STAGING]",
                   healthHttpStatus: null,
                   backupJobStatus: "failure",
+                  restoreVerificationStatus: "FAILED (Simulated)",
+                  lastBackupAt: "Unavailable",
                   runUrl,
-                  titleOverride: "[TEST / STAGING] Daily Health & Backup Report (UNREACHABLE)",
-                  descriptionOverride: "[TEST / STAGING] Simulated unreachable health endpoint test. No actual production check failed.",
+                  commit,
+                  titleOverride: "[TEST / STAGING] Unreachable Server Report",
+                  descriptionOverride: "[TEST / STAGING] Simulated unreachable health endpoint report for live Discord channel verification. No actual production outage occurred.",
+                  timestamp: now,
                   healthData: null,
                 }),
               },
@@ -195,45 +220,63 @@ jobs:
 
             const results = [];
             for (const c of cases) {
-              if (!c.webhook) {
-                results.push({ ...c, httpStatus: "N/A", accepted: false, result: "BLOCKED (Missing Secret)" });
-                continue;
+              try {
+                if (!c.webhook) {
+                  results.push({
+                    num: c.num,
+                    name: c.name,
+                    channel: c.channel,
+                    httpStatus: "MISSING_SECRET",
+                    accepted: false,
+                    result: "BLOCKED (Missing Secret)",
+                  });
+                  continue;
+                }
+                const payload = c.buildPayload();
+                const res = await m.sendDiscordPayload(c.webhook, payload);
+                results.push({
+                  num: c.num,
+                  name: c.name,
+                  channel: c.channel,
+                  httpStatus: res.status != null ? String(res.status) : (res.reason || "ERR"),
+                  accepted: Boolean(res.sent),
+                  result: res.sent ? "ACCEPTED" : `FAILED (${res.error || res.reason || "HTTP Error"})`,
+                });
+              } catch (err) {
+                results.push({
+                  num: c.num,
+                  name: c.name,
+                  channel: c.channel,
+                  httpStatus: "EXCEPTION",
+                  accepted: false,
+                  result: `FAILED (${err?.message || "Unexpected error"})`,
+                });
               }
-              const res = await m.sendDiscordPayload(c.webhook, c.payload);
-              results.push({
-                ...c,
-                httpStatus: res.status || "ERR",
-                accepted: Boolean(res.sent),
-                result: res.sent ? "ACCEPTED" : `FAILED (${res.reason || res.status || "unknown"})`,
-              });
               await new Promise((r) => setTimeout(r, 400));
             }
 
-            console.log("\n| # | Notification | Discord Channel | HTTP Status | Accepted | Result |");
-            console.log("|---|---|---|---|---|---|");
+            console.log("\n=== DISCORD LIVE NOTIFICATION TEST RESULTS ===");
             for (const r of results) {
-              console.log(`| ${r.num} | ${r.name} | ${r.channel} | ${r.httpStatus} | ${r.accepted ? "YES" : "NO"} | ${r.result} |`);
+              console.log(`#${r.num} [${r.channel}] ${r.name}: HTTP ${r.httpStatus} | Accepted=${r.accepted} | ${r.result}`);
             }
 
             const acceptedCount = results.filter((r) => r.accepted).length;
             const failedCount = results.length - acceptedCount;
-            console.log(`\nAttempted: ${results.length}, Accepted: ${acceptedCount}, Failed/Blocked: ${failedCount}`);
+            console.log(`\nSummary: ${acceptedCount}/${results.length} accepted by Discord, ${failedCount} failed.`);
 
             if (process.env.GITHUB_STEP_SUMMARY) {
-              const md = [
-                "### MegaBachatMart Discord Live Notification Test Results",
-                "",
-                `- **DISCORD_SERVER_ALERT_WEBHOOK:** ${serverWebhook ? "CONFIGURED" : "MISSING"}`,
-                `- **DISCORD_DEPLOYMENT_WEBHOOK:** ${deployWebhook ? "CONFIGURED" : "MISSING"}`,
-                `- **DISCORD_HEALTH_REPORT_WEBHOOK:** ${healthWebhook ? "CONFIGURED" : "MISSING"}`,
+              const lines = [
+                "### Discord Live Notification Test Results",
                 "",
                 "| # | Notification | Discord Channel | HTTP Status | Accepted | Result |",
                 "|---|---|---|---|---|---|",
-                ...results.map((r) => `| ${r.num} | ${r.name} | ${r.channel} | ${r.httpStatus} | ${r.accepted ? "YES" : "NO"} | ${r.result} |`),
+                ...results.map(
+                  (r) => `| ${r.num} | ${r.name} | ${r.channel} | ${r.httpStatus} | ${r.accepted ? "Yes" : "No"} | ${r.result} |`
+                ),
                 "",
-                `**Summary:** ${acceptedCount} / ${results.length} accepted by Discord.`,
-              ].join("\n");
-              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
+                `**Summary:** ${acceptedCount} / ${results.length} accepted by Discord (${failedCount} failed).`,
+              ];
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
             }
 
             if (failedCount > 0) process.exit(1);

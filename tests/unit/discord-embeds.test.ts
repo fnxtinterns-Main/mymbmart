@@ -5,6 +5,7 @@ import {
   buildDailyHealthReportPayload,
   buildDeploymentPayload,
   buildServerAlertPayload,
+  getGitCommitInfo,
   sendDiscordPayload,
 } from '../../scripts/discord-notify.mjs';
 
@@ -24,19 +25,44 @@ function assertEmbedLimits(payload: any) {
   assert.ok(total <= 6000);
 }
 
-test('Staging Test 1 & 2: Server Alert CRITICAL and RECOVERED Discord embeds', () => {
+const SAMPLE_COMMIT = {
+  fullSha: '027872a6e7a3f612a7894282149c5a2aa8217ac6',
+  shortSha: '027872a',
+  message: 'Add production readiness, Discord embeds, and live notification test workflow',
+  author: 'fnxtinterns-Main',
+  commitTimestamp: '2026-12-29T14:55:00+05:30',
+  branch: 'main',
+  runNumber: '42',
+  runUrl: 'https://github.com/fnxtinterns-Main/mymbmart/actions/runs/123',
+};
+
+test('getGitCommitInfo returns real commit metadata from local git checkout', () => {
+  const info = getGitCommitInfo();
+  assert.ok(info.fullSha && info.fullSha !== 'Unavailable');
+  assert.ok(info.shortSha && info.shortSha !== 'Unavailable');
+  assert.ok(info.branch && info.branch !== 'Unavailable');
+  assert.ok(info.message && info.message !== 'Unavailable');
+  assert.ok(info.author && info.author !== 'Unavailable');
+  assert.ok(info.commitTimestamp && info.commitTimestamp !== 'Unavailable');
+});
+
+test('Staging Test 1 & 2: Server Alert CRITICAL and RECOVERED Discord embeds with commit info', () => {
   const critical = buildServerAlertPayload({
     type: 'CRITICAL',
     environment: 'staging',
     component: 'PostgreSQL / API Health Check',
     status: 'DOWN',
+    errorDescription: 'Database connection timed out after 5000ms',
     monitorUrl: 'https://staging.mymbmart.com/api/health',
-    runUrl: 'https://github.com/fnxtinterns-Main/mymbmart/actions/runs/123',
+    runUrl: SAMPLE_COMMIT.runUrl,
+    commit: SAMPLE_COMMIT,
   });
   assertEmbedLimits(critical);
   assert.equal(critical.embeds[0].title, 'MEGABACHATMART SERVER MONITOR — CRITICAL');
   assert.equal(critical.embeds[0].color, DISCORD_COLORS.CRITICAL);
   assert.ok(critical.embeds[0].fields.some((f) => f.name === 'Severity' && f.value === 'CRITICAL'));
+  assert.ok(critical.embeds[0].fields.some((f) => f.name === 'Error Description' && f.value.includes('timed out')));
+  assert.ok(critical.embeds[0].fields.some((f) => f.name === 'Commit & Branch' && f.value.includes('027872a')));
 
   const recovered = buildServerAlertPayload({
     type: 'RECOVERED',
@@ -44,30 +70,36 @@ test('Staging Test 1 & 2: Server Alert CRITICAL and RECOVERED Discord embeds', (
     component: 'PostgreSQL / API Health Check',
     status: 'HEALTHY',
     monitorUrl: 'https://staging.mymbmart.com/api/health',
+    commit: SAMPLE_COMMIT,
   });
   assertEmbedLimits(recovered);
   assert.equal(recovered.embeds[0].title, 'MEGABACHATMART SERVER MONITOR — RECOVERED');
   assert.equal(recovered.embeds[0].color, DISCORD_COLORS.HEALTHY);
   assert.match(recovered.embeds[0].description, /successful recovery/i);
+  assert.ok(recovered.embeds[0].fields.some((f) => f.name === 'Commit & Branch' && f.value.includes('main')));
 });
 
-test('Staging Test 3, 4 & 5: Deployment SUCCESS, FAILURE, and AUTOMATIC ROLLBACK embeds', () => {
+test('Staging Test 3, 4 & 5: Deployment SUCCESS, FAILURE, and AUTOMATIC ROLLBACK embeds with full commit info', () => {
   const success = buildDeploymentPayload({
     outcome: 'SUCCESS',
     environment: 'staging',
-    commitSha: 'abc1234def',
-    imageTag: 'sha-abc1234',
-    runUrl: 'https://github.com/fnxtinterns-Main/mymbmart/actions/runs/200',
+    commitSha: SAMPLE_COMMIT.fullSha,
+    imageTag: 'sha-027872a',
+    commit: SAMPLE_COMMIT,
   });
   assertEmbedLimits(success);
   assert.equal(success.embeds[0].title, 'MEGABACHATMART — DEPLOYMENT SUCCESSFUL');
   assert.equal(success.embeds[0].color, DISCORD_COLORS.HEALTHY);
+  assert.ok(success.embeds[0].fields.some((f) => f.name === 'Full Commit SHA' && f.value.includes(SAMPLE_COMMIT.fullSha)));
+  assert.ok(success.embeds[0].fields.some((f) => f.name === 'Branch' && f.value.includes('main')));
+  assert.ok(success.embeds[0].fields.some((f) => f.name === 'Commit Author' && f.value === SAMPLE_COMMIT.author));
 
   const failure = buildDeploymentPayload({
     outcome: 'FAILURE',
     environment: 'staging',
-    commitSha: 'abc1234def',
-    imageTag: 'sha-abc1234',
+    commitSha: SAMPLE_COMMIT.fullSha,
+    imageTag: 'sha-027872a',
+    commit: SAMPLE_COMMIT,
   });
   assertEmbedLimits(failure);
   assert.equal(failure.embeds[0].title, 'MEGABACHATMART — DEPLOYMENT FAILED');
@@ -76,26 +108,30 @@ test('Staging Test 3, 4 & 5: Deployment SUCCESS, FAILURE, and AUTOMATIC ROLLBACK
   const rollback = buildDeploymentPayload({
     outcome: 'ROLLBACK',
     environment: 'staging',
-    commitSha: 'abc1234def',
-    imageTag: 'sha-abc1234',
+    commitSha: SAMPLE_COMMIT.fullSha,
+    imageTag: 'sha-027872a',
     rollbackStatus: 'Reverted to sha-prev111',
+    commit: SAMPLE_COMMIT,
   });
   assertEmbedLimits(rollback);
   assert.equal(rollback.embeds[0].title, 'MEGABACHATMART — AUTOMATIC ROLLBACK');
   assert.equal(rollback.embeds[0].color, DISCORD_COLORS.WARNING);
 });
 
-test('Staging Test 6 & 7: Daily Health Report HEALTHY (green), WARNING (orange), and missing data (red)', () => {
+test('Staging Test 6, 7 & 8: Daily Health Report HEALTHY, WARNING, and UNREACHABLE embeds', () => {
   const healthy = buildDailyHealthReportPayload({
     environment: 'staging',
     healthHttpStatus: 200,
     backupJobStatus: 'success',
+    restoreVerificationStatus: 'VERIFIED',
+    lastBackupAt: '2026-12-29T02:00:00Z',
+    commit: SAMPLE_COMMIT,
     healthData: {
       status: 'HEALTHY',
       checks: {
         database: { status: 'UP', latencyMs: 42 },
         redis: { status: 'UP', latencyMs: 18 },
-        routingEngine: { registeredShops: 2 },
+        routingEngine: { status: 'UP', registeredShops: 2 },
         stockLedger: { productCount: 12, inventoryRows: 24 },
         queueWorker: { pendingCount: 0, processingCount: 0, failedCount: 0 },
       },
@@ -104,11 +140,15 @@ test('Staging Test 6 & 7: Daily Health Report HEALTHY (green), WARNING (orange),
   assertEmbedLimits(healthy);
   assert.equal(healthy.embeds[0].color, DISCORD_COLORS.HEALTHY);
   assert.match(healthy.embeds[0].title, /HEALTHY/);
+  assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Routing Engine' && f.value === 'UP'));
+  assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Restore Verification' && f.value === 'VERIFIED'));
+  assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Commit & Branch' && f.value.includes('027872a')));
 
   const warning = buildDailyHealthReportPayload({
     environment: 'staging',
     healthHttpStatus: 200,
     backupJobStatus: 'success',
+    commit: SAMPLE_COMMIT,
     healthData: {
       status: 'HEALTHY',
       checks: {
@@ -128,20 +168,35 @@ test('Staging Test 6 & 7: Daily Health Report HEALTHY (green), WARNING (orange),
     environment: 'staging',
     healthHttpStatus: null,
     backupJobStatus: 'failure',
+    commit: SAMPLE_COMMIT,
     healthData: null,
   });
   assertEmbedLimits(unreachable);
   assert.equal(unreachable.embeds[0].color, DISCORD_COLORS.CRITICAL);
   assert.ok(unreachable.embeds[0].fields.some((f) => f.name === 'PostgreSQL' && f.value === 'Unavailable'));
+  assert.ok(unreachable.embeds[0].fields.some((f) => f.name === 'Last Backup' && f.value === 'Unavailable'));
 });
 
-test('sendDiscordPayload fails safely (non-blocking) when webhook returns 500 or network error', async () => {
+test('sendDiscordPayload fails safely (non-blocking) on HTTP 500, network error, or missing webhook', async () => {
   const prevFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response('err', { status: 500 })) as typeof fetch;
   try {
     const res1 = await sendDiscordPayload('https://discord.com/api/webhooks/test/token', { embeds: [] });
     assert.equal(res1.sent, false);
     assert.equal(res1.status, 500);
+    assert.equal(res1.error, 'HTTP 500');
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+
+  globalThis.fetch = (async () => {
+    throw new Error('ECONNREFUSED');
+  }) as typeof fetch;
+  try {
+    const resNet = await sendDiscordPayload('https://discord.com/api/webhooks/test/token', { embeds: [] });
+    assert.equal(resNet.sent, false);
+    assert.equal(resNet.status, null);
+    assert.equal(resNet.reason, 'network_error');
   } finally {
     globalThis.fetch = prevFetch;
   }
