@@ -68,7 +68,7 @@
   "overrides": {
     "postcss": "$postcss",
     "deepmerge-ts": "^8.0.0",
-    "tar": "^8.0.2",
+    "tar": "^8.2.1",
     "effect": "^3.22.6",
     "cross-spawn": "^7.1.0",
     "js-yaml": "^4.3.3"
