@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as drainRoute from '../../src/app/api/internal/outbox/drain/route.ts';
-
-const { handleOutboxDrain, verifyBearerSecret } = drainRoute;
+import { handleOutboxDrain, verifyBearerSecret } from '../../src/lib/outboxDrain.ts';
 
 function makeRequest(method: string, auth?: string, url = 'https://mymbmart.com/api/internal/outbox/drain') {
   const headers = new Headers();
