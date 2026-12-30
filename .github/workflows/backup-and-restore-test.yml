@@ -38,10 +38,18 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Install PostgreSQL 16 Client Tools
+      - name: Ensure PostgreSQL 16 Client Tools Are Installed
         run: |
+          if command -v pg_dump >/dev/null 2>&1 && command -v psql >/dev/null 2>&1; then
+            echo "PostgreSQL client tools already available:"
+            pg_dump --version
+            psql --version
+            exit 0
+          fi
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-16
+          sudo apt-get install -y postgresql-client-16 || sudo apt-get install -y postgresql-client
+          pg_dump --version
+          psql --version
 
       - name: Install Dependencies & Prepare Ephemeral Restore Test DB
         run: |
