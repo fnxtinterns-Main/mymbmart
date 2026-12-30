@@ -46,8 +46,11 @@ test('CI, backup, and monitor workflows are valid YAML with verified rollback, r
 
   assert.equal(backupDoc?.on?.schedule?.[0]?.cron, '0 2 * * *');
   assert.equal(backupDoc?.on?.push, undefined);
+  assert.equal(backupDoc?.jobs?.['backup-and-restore-verify']?.['runs-on'], 'ubuntu-24.04');
   assert.ok(backupDoc?.jobs?.['backup-and-restore-verify']);
   const backupSteps = JSON.stringify(backupDoc.jobs['backup-and-restore-verify'].steps);
+  assert.match(backupSteps, /pg_dump --version/);
+  assert.match(backupSteps, /Expected PostgreSQL 16\.x/);
   assert.match(backupSteps, /verify-backup-restore\.mjs/);
   assert.match(backupSteps, /upload-artifact@v4/);
   assert.match(backupSteps, /aws s3 ls/);

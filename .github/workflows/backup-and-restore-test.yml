@@ -12,7 +12,7 @@ permissions:
 jobs:
   backup-and-restore-verify:
     name: Daily Backup, Off-Site Upload & Restore Verification
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
@@ -32,35 +32,41 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v5
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Ensure PostgreSQL 16 Client Tools Are Installed
         run: |
+          set -euo pipefail
           if [ -x /usr/lib/postgresql/16/bin/pg_dump ] && [ -x /usr/lib/postgresql/16/bin/psql ]; then
             echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-            /usr/lib/postgresql/16/bin/pg_dump --version
-            /usr/lib/postgresql/16/bin/psql --version
-            exit 0
+            export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          elif ! (command -v pg_dump >/dev/null 2>&1 && pg_dump --version | grep -qE ' 16\.'); then
+            sudo apt-get update -o Acquire::Retries=3
+            if ! sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-client-16; then
+              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-common
+              sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+              sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-client-16
+            fi
+            if [ -x /usr/lib/postgresql/16/bin/pg_dump ]; then
+              echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+              export PATH="/usr/lib/postgresql/16/bin:$PATH"
+            fi
           fi
-          if command -v pg_dump >/dev/null 2>&1 && pg_dump --version | grep -qE ' 16\.'; then
-            echo "PostgreSQL 16 client tools already active:"
-            pg_dump --version
-            psql --version
-            exit 0
+          PG_DUMP_VER="$(pg_dump --version)"
+          PSQL_VER="$(psql --version)"
+          echo "Active pg_dump: ${PG_DUMP_VER}"
+          echo "Active psql:    ${PSQL_VER}"
+          if ! echo "${PG_DUMP_VER}" | grep -qE ' 16\.'; then
+            echo "ERROR: Expected PostgreSQL 16.x pg_dump to match production 16.15, got: ${PG_DUMP_VER}"
+            exit 1
           fi
-          sudo apt-get update -o Acquire::Retries=3
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-client-16
-          if [ -x /usr/lib/postgresql/16/bin/pg_dump ]; then
-            echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-            /usr/lib/postgresql/16/bin/pg_dump --version
-            /usr/lib/postgresql/16/bin/psql --version
-          else
-            pg_dump --version
-            psql --version
+          if ! echo "${PSQL_VER}" | grep -qE ' 16\.'; then
+            echo "ERROR: Expected PostgreSQL 16.x psql to match postgres:16-alpine, got: ${PSQL_VER}"
+            exit 1
           fi
 
       - name: Install Dependencies & Prepare Ephemeral Restore Test DB

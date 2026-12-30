@@ -83,34 +83,44 @@ async function main() {
   const gzPath = buildBackupFilePath(outDir);
   const rawSqlPath = gzPath.replace(/\.gz$/, '');
 
-  console.log(`1. Dumping source database to ${gzPath}...`);
-  const dumpSql = execFileSync(
-    'pg_dump',
-    ['--clean', '--if-exists', '--no-owner', '--no-privileges', sourceUrl],
-    { maxBuffer: 128 * 1024 * 1024 }
-  );
-  fs.writeFileSync(rawSqlPath, dumpSql);
-  fs.writeFileSync(gzPath, zlib.gzipSync(dumpSql));
-
-  console.log('2. Restoring backup into isolated test database...');
-  execFileSync('psql', [restoreUrl, '-v', 'ON_ERROR_STOP=1', '-f', rawSqlPath], {
-    stdio: 'inherit',
-  });
-
-  console.log('3. Comparing source vs restored table row counts...');
-  const sourceCounts = queryRowCounts(sourceUrl);
-  const restoredCounts = queryRowCounts(restoreUrl);
-  console.log('Source counts:', sourceCounts);
-  console.log('Restored counts:', restoredCounts);
-
-  for (const key of ['users', 'stores', 'products', 'orders', 'ledgerTransactions', 'outboxEvents']) {
-    if (sourceCounts[key] !== restoredCounts[key]) {
-      throw new Error(`Row count mismatch after restore for ${key}: ${sourceCounts[key]} vs ${restoredCounts[key]}`);
+  try {
+    console.log(`1. Dumping source database to ${gzPath}...`);
+    const dumpSql = execFileSync(
+      'pg_dump',
+      ['--clean', '--if-exists', '--no-owner', '--no-privileges', sourceUrl],
+      { maxBuffer: 128 * 1024 * 1024 }
+    );
+    if (!dumpSql || dumpSql.length === 0) {
+      throw new Error('pg_dump produced an empty SQL dump.');
     }
-  }
+    fs.writeFileSync(rawSqlPath, dumpSql);
+    const compressed = zlib.gzipSync(dumpSql);
+    if (!compressed || compressed.length === 0) {
+      throw new Error('gzip compression produced an empty backup archive.');
+    }
+    fs.writeFileSync(gzPath, compressed);
 
-  fs.rmSync(rawSqlPath, { force: true });
-  console.log('✅ Backup created, compressed, restored into test DB, and verified successfully.');
+    console.log('2. Restoring backup into isolated test database...');
+    execFileSync('psql', [restoreUrl, '-v', 'ON_ERROR_STOP=1', '-f', rawSqlPath], {
+      stdio: 'inherit',
+    });
+
+    console.log('3. Comparing source vs restored table row counts...');
+    const sourceCounts = queryRowCounts(sourceUrl);
+    const restoredCounts = queryRowCounts(restoreUrl);
+    console.log('Source counts:', sourceCounts);
+    console.log('Restored counts:', restoredCounts);
+
+    for (const key of ['users', 'stores', 'products', 'orders', 'ledgerTransactions', 'outboxEvents']) {
+      if (sourceCounts[key] !== restoredCounts[key]) {
+        throw new Error(`Row count mismatch after restore for ${key}: ${sourceCounts[key]} vs ${restoredCounts[key]}`);
+      }
+    }
+
+    console.log('✅ Backup created, compressed, restored into test DB, and verified successfully.');
+  } finally {
+    fs.rmSync(rawSqlPath, { force: true });
+  }
 }
 
 const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
