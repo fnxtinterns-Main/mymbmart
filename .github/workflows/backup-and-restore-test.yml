@@ -40,16 +40,28 @@ jobs:
 
       - name: Ensure PostgreSQL 16 Client Tools Are Installed
         run: |
-          if command -v pg_dump >/dev/null 2>&1 && command -v psql >/dev/null 2>&1; then
-            echo "PostgreSQL client tools already available:"
+          if [ -x /usr/lib/postgresql/16/bin/pg_dump ] && [ -x /usr/lib/postgresql/16/bin/psql ]; then
+            echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+            /usr/lib/postgresql/16/bin/pg_dump --version
+            /usr/lib/postgresql/16/bin/psql --version
+            exit 0
+          fi
+          if command -v pg_dump >/dev/null 2>&1 && pg_dump --version | grep -qE ' 16\.'; then
+            echo "PostgreSQL 16 client tools already active:"
             pg_dump --version
             psql --version
             exit 0
           fi
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-16 || sudo apt-get install -y postgresql-client
-          pg_dump --version
-          psql --version
+          sudo apt-get update -o Acquire::Retries=3
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-client-16
+          if [ -x /usr/lib/postgresql/16/bin/pg_dump ]; then
+            echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+            /usr/lib/postgresql/16/bin/pg_dump --version
+            /usr/lib/postgresql/16/bin/psql --version
+          else
+            pg_dump --version
+            psql --version
+          fi
 
       - name: Install Dependencies & Prepare Ephemeral Restore Test DB
         run: |
