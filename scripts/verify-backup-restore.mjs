@@ -1,7 +1,114 @@
 import { execFileSync } from 'node:child_process';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+
+const INVALID_PLACEHOLDER_HOSTS = new Set([
+  'host',
+  'hostname',
+  'db_host',
+  'db-host',
+  'your-host',
+  'your_host',
+  'placeholder',
+  'localhost',
+  'example.com',
+  'example.org',
+  'example.net',
+  'test.com',
+  'changeme',
+]);
+
+export function isPlaceholderHostname(hostname) {
+  if (!hostname || typeof hostname !== 'string') return true;
+  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!normalized) return true;
+  if (INVALID_PLACEHOLDER_HOSTS.has(normalized)) return true;
+  if (
+    normalized.endsWith('.example.com') ||
+    normalized.endsWith('.example.org') ||
+    normalized.endsWith('.example.net') ||
+    normalized.endsWith('.local') ||
+    normalized.includes('placeholder') ||
+    normalized.startsWith('<') ||
+    normalized.endsWith('>')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export async function validateDatabaseUrlPreflight(rawUrl, envVarName, options = {}) {
+  const { lookupFn = dns.lookup } = options;
+  const diagnostics = {
+    envVar: envVarName,
+    exists: Boolean(rawUrl && String(rawUrl).trim()),
+    urlParsed: false,
+    hostnamePresent: false,
+    portPresent: false,
+    hostnameValid: false,
+    dnsResolved: false,
+  };
+
+  if (!diagnostics.exists) {
+    return { ok: false, diagnostics, reason: `${envVarName} is missing or empty.` };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+    diagnostics.urlParsed = true;
+  } catch {
+    return {
+      ok: false,
+      diagnostics,
+      reason: `${envVarName} is not a valid PostgreSQL connection URL (check for unencoded special characters such as '@' in password).`,
+    };
+  }
+
+  if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
+    return {
+      ok: false,
+      diagnostics,
+      reason: `${envVarName} must use postgres:// or postgresql:// scheme.`,
+    };
+  }
+
+  diagnostics.hostnamePresent = Boolean(parsed.hostname);
+  const portNum = Number(parsed.port);
+  diagnostics.portPresent = Boolean(parsed.port) && Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535;
+
+  if (!diagnostics.hostnamePresent) {
+    return { ok: false, diagnostics, reason: `${envVarName} is missing a database hostname.` };
+  }
+
+  if (!diagnostics.portPresent) {
+    return { ok: false, diagnostics, reason: `${envVarName} is missing a valid explicit port.` };
+  }
+
+  if (isPlaceholderHostname(parsed.hostname)) {
+    return {
+      ok: false,
+      diagnostics,
+      reason: `${envVarName} uses a rejected placeholder or local hostname (e.g. "host", "localhost", "example.com").`,
+    };
+  }
+  diagnostics.hostnameValid = true;
+
+  try {
+    await lookupFn(parsed.hostname);
+    diagnostics.dnsResolved = true;
+  } catch {
+    return {
+      ok: false,
+      diagnostics,
+      reason: `${envVarName} hostname failed DNS resolution.`,
+    };
+  }
+
+  return { ok: true, diagnostics, reason: null };
+}
 
 /**
  * Verifies a PostgreSQL backup by dumping SOURCE_DATABASE_URL via pg_dump,
@@ -57,12 +164,29 @@ export function isSameDatabaseTarget(urlA, urlB) {
 }
 
 async function main() {
-  const sourceUrl = process.env.SOURCE_DATABASE_URL || process.env.DATABASE_URL;
+  const hasSourceEnv = process.env.SOURCE_DATABASE_URL !== undefined;
+  const sourceEnvName = hasSourceEnv ? 'SOURCE_DATABASE_URL' : 'DATABASE_URL';
+  const sourceUrl = hasSourceEnv ? process.env.SOURCE_DATABASE_URL : process.env.DATABASE_URL;
   const restoreUrl = process.env.RESTORE_TEST_DATABASE_URL;
 
   if (!sourceUrl || !restoreUrl) {
     console.error('Both SOURCE_DATABASE_URL (or DATABASE_URL) and RESTORE_TEST_DATABASE_URL are required.');
     process.exit(1);
+  }
+
+  for (const [label, candidate] of [
+    [sourceEnvName, sourceUrl],
+    ['RESTORE_TEST_DATABASE_URL', restoreUrl],
+  ]) {
+    const preflight = await validateDatabaseUrlPreflight(candidate, label);
+    const d = preflight.diagnostics;
+    console.log(
+      `Preflight [${d.envVar}]: urlParsed=${d.urlParsed}, hostnamePresent=${d.hostnamePresent}, portPresent=${d.portPresent}, hostnameValid=${d.hostnameValid}, dnsResolved=${d.dnsResolved}`
+    );
+    if (!preflight.ok) {
+      console.error(`❌ Database preflight failed for ${d.envVar}: ${preflight.reason}`);
+      process.exit(1);
+    }
   }
 
   if (

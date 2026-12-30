@@ -4,7 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { buildBackupFilePath, isSameDatabaseTarget } from '../../scripts/verify-backup-restore.mjs';
+import {
+  buildBackupFilePath,
+  isPlaceholderHostname,
+  isSameDatabaseTarget,
+  validateDatabaseUrlPreflight,
+} from '../../scripts/verify-backup-restore.mjs';
 
 const require = createRequire(import.meta.url);
 const yaml = require('js-yaml');
@@ -111,4 +116,73 @@ test('verify-backup-restore.mjs builds timestamped .sql.gz paths and refuses res
     assert.match(err.stderr.toString(), /Refusing to restore into the source database/);
   }
   assert.equal(failed, true);
+});
+
+test('verify-backup-restore.mjs preflight rejects placeholder hostnames, missing ports, and DNS failures without leaking secrets', async () => {
+  for (const badHost of ['host', 'localhost', 'example.com', 'sub.example.com', 'placeholder']) {
+    assert.equal(isPlaceholderHostname(badHost), true);
+  }
+  assert.equal(isPlaceholderHostname('127.0.0.1'), false);
+  assert.equal(isPlaceholderHostname('13.205.112.255'), false);
+
+  const placeholderRes = await validateDatabaseUrlPreflight(
+    'postgresql://mbm_user:SecretPass123@host:5432/mymbmart',
+    'SOURCE_DATABASE_URL',
+    { lookupFn: async () => ({ address: '1.2.3.4', family: 4 }) }
+  );
+  assert.equal(placeholderRes.ok, false);
+  assert.equal(placeholderRes.diagnostics.urlParsed, true);
+  assert.equal(placeholderRes.diagnostics.hostnamePresent, true);
+  assert.equal(placeholderRes.diagnostics.portPresent, true);
+  assert.equal(placeholderRes.diagnostics.hostnameValid, false);
+  assert.equal(placeholderRes.diagnostics.dnsResolved, false);
+  assert.doesNotMatch(placeholderRes.reason || '', /SecretPass123|mbm_user/);
+
+  const missingPortRes = await validateDatabaseUrlPreflight(
+    'postgresql://mbm_user:SecretPass123@db.internal.prod/mymbmart',
+    'SOURCE_DATABASE_URL',
+    { lookupFn: async () => ({ address: '1.2.3.4', family: 4 }) }
+  );
+  assert.equal(missingPortRes.ok, false);
+  assert.equal(missingPortRes.diagnostics.portPresent, false);
+
+  const dnsFailRes = await validateDatabaseUrlPreflight(
+    'postgresql://mbm_user:SecretPass123@db.internal.prod:5432/mymbmart',
+    'SOURCE_DATABASE_URL',
+    {
+      lookupFn: async () => {
+        throw new Error('ENOTFOUND');
+      },
+    }
+  );
+  assert.equal(dnsFailRes.ok, false);
+  assert.equal(dnsFailRes.diagnostics.hostnameValid, true);
+  assert.equal(dnsFailRes.diagnostics.dnsResolved, false);
+
+  const validRes = await validateDatabaseUrlPreflight(
+    'postgresql://mbm_user:SecretPass123@db.internal.prod:5432/mymbmart',
+    'SOURCE_DATABASE_URL',
+    { lookupFn: async () => ({ address: '13.205.112.255', family: 4 }) }
+  );
+  assert.equal(validRes.ok, true);
+  assert.equal(validRes.diagnostics.dnsResolved, true);
+
+  let cliFailed = false;
+  try {
+    execFileSync('node', ['scripts/verify-backup-restore.mjs'], {
+      env: {
+        ...process.env,
+        SOURCE_DATABASE_URL: 'postgresql://mbm_user:SuperSecretPassword99@host:5432/mymbmart',
+        RESTORE_TEST_DATABASE_URL: 'postgresql://postgres:pass@127.0.0.1:5432/restore_test',
+      },
+      stdio: 'pipe',
+    });
+  } catch (err: any) {
+    cliFailed = err.status === 1;
+    const combined = `${err.stdout?.toString() || ''}\n${err.stderr?.toString() || ''}`;
+    assert.match(combined, /Preflight \[SOURCE_DATABASE_URL\]: urlParsed=true, hostnamePresent=true, portPresent=true, hostnameValid=false, dnsResolved=false/);
+    assert.match(combined, /Database preflight failed for SOURCE_DATABASE_URL/);
+    assert.doesNotMatch(combined, /SuperSecretPassword99|mbm_user/);
+  }
+  assert.equal(cliFailed, true);
 });
