@@ -1,0 +1,63 @@
+name: MegaBachatMart Outbox Queue Drain
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: outbox-drain
+  cancel-in-progress: false
+
+jobs:
+  drain-outbox:
+    name: Drain Pending Outbox Batch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Trigger Protected Outbox Drain Endpoint
+        env:
+          OUTBOX_CRON_SECRET: ${{ secrets.OUTBOX_CRON_SECRET }}
+        run: |
+          if [ -z "${OUTBOX_CRON_SECRET:-}" ]; then
+            echo "OUTBOX_CRON_SECRET is not configured."
+            exit 1
+          fi
+          HTTP_CODE=$(curl -sS -o /tmp/outbox-drain.json -w "%{http_code}" \
+            --max-time 15 \
+            -X POST "https://mymbmart.com/api/internal/outbox/drain" \
+            -H "Authorization: Bearer ${OUTBOX_CRON_SECRET}" \
+            -H "Content-Type: application/json")
+          echo "HTTP Status: ${HTTP_CODE}"
+          cat /tmp/outbox-drain.json || true
+          echo ""
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Outbox drain failed with HTTP ${HTTP_CODE}."
+            exit 1
+          fi
+
+      - name: Notify #server_alerts on Failure or Recovery Transition
+        if: always()
+        continue-on-error: true
+        env:
+          DISCORD_SERVER_ALERT_WEBHOOK: ${{ secrets.DISCORD_SERVER_ALERT_WEBHOOK }}
+          JOB_STATUS: ${{ job.status }}
+          PROD_URL: https://mymbmart.com/api/internal/outbox/drain
+          ALERT_WORKFLOW_FILE: outbox-drain.yml
+          ALERT_COMPONENT: Outbox Queue Drain Scheduler
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: node scripts/discord-notify.mjs server-alert

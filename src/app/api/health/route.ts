@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { isRedisConfigured, redisCommand } from '@/lib/redis';
+import { getS3BucketName, getS3Region, isS3Configured } from '@/lib/objectStorage';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,9 +71,7 @@ export async function GET() {
     }
   }
 
-  const hasExternalObjectStorage = Boolean(
-    process.env.S3_BUCKET || process.env.R2_BUCKET || process.env.AWS_S3_BUCKET
-  );
+  const hasExternalObjectStorage = isS3Configured();
   const isDegraded = dbStatus === 'DOWN' || redisStatus === 'DOWN';
 
   const healthData = {
@@ -113,8 +112,12 @@ export async function GET() {
       objectStorage: hasExternalObjectStorage
         ? {
             status: 'CONFIGURED',
-            service: 'S3/R2',
+            service: 'AWS S3',
+            bucket: getS3BucketName(),
+            region: getS3Region(),
             externalObjectStorage: 'CONFIGURED',
+            connectivityVerified: false,
+            storedFilesCount,
           }
         : {
             status: dbStatus,

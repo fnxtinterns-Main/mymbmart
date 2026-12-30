@@ -2,17 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DISCORD_COLORS,
+  MBM_DISCORD_LOGO_URL,
   buildDailyHealthReportPayload,
   buildDeploymentPayload,
   buildGeneralMonitorPayload,
   buildServerAlertPayload,
+  formatStorageStatus,
   getGitCommitInfo,
+  selectValidWorkflowRun,
   sendDiscordPayload,
 } from '../../scripts/discord-notify.mjs';
 
 function assertEmbedLimits(payload: any) {
+  assert.equal(payload.avatar_url, MBM_DISCORD_LOGO_URL);
   assert.ok(Array.isArray(payload.embeds) && payload.embeds.length === 1);
   const embed = payload.embeds[0];
+  assert.equal(embed.author?.name, 'MegaBachatMart');
+  assert.equal(embed.author?.icon_url, MBM_DISCORD_LOGO_URL);
+  assert.equal(embed.thumbnail?.url, MBM_DISCORD_LOGO_URL);
+  assert.doesNotMatch(JSON.stringify(payload), /infinity/i);
   assert.ok(embed.title.length > 0 && embed.title.length <= 256);
   assert.ok(embed.description.length > 0 && embed.description.length <= 4096);
   assert.ok(Array.isArray(embed.fields) && embed.fields.length <= 25);
@@ -172,6 +180,7 @@ test('Staging Test 6, 7 & 8: Daily Health Report HEALTHY, WARNING, and UNREACHAB
         redis: { status: 'UP', latencyMs: 18 },
         routingEngine: { status: 'UP', registeredShops: 2 },
         stockLedger: { productCount: 12, inventoryRows: 24 },
+        objectStorage: { status: 'CONFIGURED', service: 'S3/R2', externalObjectStorage: 'CONFIGURED' },
         queueWorker: { pendingCount: 0, processingCount: 0, failedCount: 0 },
       },
     },
@@ -179,9 +188,10 @@ test('Staging Test 6, 7 & 8: Daily Health Report HEALTHY, WARNING, and UNREACHAB
   assertEmbedLimits(healthy);
   assert.equal(healthy.embeds[0].color, DISCORD_COLORS.HEALTHY);
   assert.match(healthy.embeds[0].title, /HEALTHY/);
+  assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Overall Health' && f.value === 'HEALTHY'));
+  assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Storage Status' && f.value === 'CONFIGURED (S3/R2)'));
   assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Routing Engine' && f.value === 'UP'));
   assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Restore Verification' && f.value === 'VERIFIED'));
-  assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Triggered By' && f.value === 'Nishant_Singh'));
   assert.ok(healthy.embeds[0].fields.some((f) => f.name === 'Commit & Run Details' && f.value.includes('027872a')));
 
   const warning = buildDailyHealthReportPayload({
@@ -196,6 +206,7 @@ test('Staging Test 6, 7 & 8: Daily Health Report HEALTHY, WARNING, and UNREACHAB
         redis: { status: 'UNCONFIGURED', latencyMs: null },
         routingEngine: { registeredShops: 2 },
         stockLedger: { productCount: 12, inventoryRows: 24 },
+        objectStorage: { status: 'UP', service: 'PostgreSQL StoredFile', externalObjectStorage: 'UNCONFIGURED', storedFilesCount: 108 },
         queueWorker: { pendingCount: 3, processingCount: 0, failedCount: 2 },
       },
     },
@@ -203,6 +214,12 @@ test('Staging Test 6, 7 & 8: Daily Health Report HEALTHY, WARNING, and UNREACHAB
   assertEmbedLimits(warning);
   assert.equal(warning.embeds[0].color, DISCORD_COLORS.WARNING);
   assert.match(warning.embeds[0].title, /WARNING/);
+  assert.ok(warning.embeds[0].fields.some((f) => f.name === 'Overall Health' && f.value === 'WARNING'));
+  assert.ok(
+    warning.embeds[0].fields.some(
+      (f) => f.name === 'Storage Status' && f.value === 'PostgreSQL StoredFile (108 files) • External: UNCONFIGURED'
+    )
+  );
 
   const unreachable = buildDailyHealthReportPayload({
     environment: 'staging',
@@ -213,8 +230,80 @@ test('Staging Test 6, 7 & 8: Daily Health Report HEALTHY, WARNING, and UNREACHAB
   });
   assertEmbedLimits(unreachable);
   assert.equal(unreachable.embeds[0].color, DISCORD_COLORS.CRITICAL);
+  assert.match(unreachable.embeds[0].title, /CRITICAL/);
+  assert.ok(unreachable.embeds[0].fields.some((f) => f.name === 'Overall Health' && f.value === 'CRITICAL'));
   assert.ok(unreachable.embeds[0].fields.some((f) => f.name === 'PostgreSQL' && f.value === 'Unavailable'));
   assert.ok(unreachable.embeds[0].fields.some((f) => f.name === 'Last Backup' && f.value === 'Unavailable'));
+});
+
+test('Regression: title and Overall Health agree when backup fails, queue is idle-pending, or metrics are unavailable', () => {
+  // 1. Backup failure must align both title and Overall Health to CRITICAL
+  const backupFailed = buildDailyHealthReportPayload({
+    environment: 'production',
+    healthHttpStatus: 200,
+    backupJobStatus: 'failure',
+    commit: SAMPLE_COMMIT,
+    healthData: {
+      status: 'HEALTHY',
+      checks: {
+        database: { status: 'UP', latencyMs: 50 },
+        redis: { status: 'UP', latencyMs: 20 },
+        routingEngine: { status: 'UP', registeredShops: 2 },
+        stockLedger: { productCount: 12, inventoryRows: 2 },
+        objectStorage: { status: 'UP', service: 'PostgreSQL StoredFile', externalObjectStorage: 'UNCONFIGURED', storedFilesCount: 108 },
+        queueWorker: { pendingCount: 68, processingCount: 0, failedCount: 0 },
+      },
+    },
+  });
+  assert.match(backupFailed.embeds[0].title, /CRITICAL/);
+  assert.ok(backupFailed.embeds[0].fields.some((f) => f.name === 'Overall Health' && f.value === 'CRITICAL'));
+  assert.ok(backupFailed.embeds[0].fields.some((f) => f.name === 'Jobs Pending' && f.value === '68 (No Active Worker)'));
+
+  // 2. Unavailable backup + idle pending queue must classify as WARNING, never HEALTHY
+  const idleQueueAndUnavailableBackup = buildDailyHealthReportPayload({
+    environment: 'production',
+    healthHttpStatus: 200,
+    backupJobStatus: 'unavailable',
+    commit: SAMPLE_COMMIT,
+    healthData: {
+      status: 'HEALTHY',
+      checks: {
+        database: { status: 'UP', latencyMs: 50 },
+        redis: { status: 'UP', latencyMs: 20 },
+        routingEngine: { status: 'UP', registeredShops: 2 },
+        stockLedger: { productCount: 12, inventoryRows: 2 },
+        objectStorage: { status: 'CONFIGURED', service: 'S3/R2', externalObjectStorage: 'CONFIGURED' },
+        queueWorker: { pendingCount: 68, processingCount: 0, failedCount: 0 },
+      },
+    },
+  });
+  assert.equal(idleQueueAndUnavailableBackup.embeds[0].color, DISCORD_COLORS.WARNING);
+  assert.match(idleQueueAndUnavailableBackup.embeds[0].title, /WARNING/);
+  assert.ok(
+    idleQueueAndUnavailableBackup.embeds[0].fields.some((f) => f.name === 'Overall Health' && f.value === 'WARNING')
+  );
+  assert.ok(
+    idleQueueAndUnavailableBackup.embeds[0].fields.some((f) => f.name === 'Backup Status' && f.value === 'UNAVAILABLE')
+  );
+
+  // 3. Stale push-triggered backup failure is filtered out
+  const validRun = selectValidWorkflowRun(
+    [
+      { id: 100, event: 'push', conclusion: 'failure' },
+      { id: 99, event: 'schedule', conclusion: 'success' },
+    ],
+    '200',
+    ['push']
+  );
+  assert.equal(validRun?.id, 99);
+
+  const onlyStalePush = selectValidWorkflowRun(
+    [{ id: 52491022210, event: 'push', conclusion: 'failure' }],
+    '200',
+    ['push']
+  );
+  assert.equal(onlyStalePush, null);
+  assert.equal(formatStorageStatus(null), 'Unavailable');
 });
 
 test('Staging Test 1: General Monitor (#futurenxt_monitor) BLUE CONNECTED & GREEN HEALTHY embeds', () => {

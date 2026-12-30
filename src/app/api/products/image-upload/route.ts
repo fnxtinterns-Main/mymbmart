@@ -3,6 +3,13 @@ import { productImageLibrary } from '@/lib/productImageLibrary';
 import { getCatalogProducts } from '@/lib/catalog';
 import { isAdminAuthorized, getJwtSecret } from '@/lib/securityUtils';
 import { prisma } from '@/lib/prisma';
+import {
+  deleteObject,
+  getObject,
+  isAuthenticImageBuffer,
+  isS3Configured,
+  uploadObject,
+} from '@/lib/objectStorage';
 import jwt from 'jsonwebtoken';
 import path from 'path';
 
@@ -91,12 +98,7 @@ export async function POST(req: Request) {
         }
 
         // Verify image magic numbers to prevent malicious payload uploads
-        const isValidMagic =
-          (extension === 'jpg' && buffer.length > 3 && buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF) ||
-          (extension === 'png' && buffer.length > 4 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47) ||
-          (extension === 'webp' && buffer.length > 12 && buffer.subarray(0, 4).toString() === 'RIFF' && buffer.subarray(8, 12).toString() === 'WEBP');
-
-        if (!isValidMagic) {
+        if (!isAuthenticImageBuffer(buffer, extension)) {
           return NextResponse.json(
             { success: false, message: 'Invalid or corrupted image contents. Please upload an authentic image file.' },
             { status: 400 }
@@ -112,17 +114,44 @@ export async function POST(req: Request) {
           extension === 'webp' ? 'image/webp' :
           'image/jpeg';
 
-        await prisma.storedFile.create({
-          data: {
-            filename,
-            category: 'product',
-            mimeType,
-            size: buffer.length,
-            data: buffer,
-          },
-        });
+        let uploadedToS3 = false;
+        if (isS3Configured()) {
+          await uploadObject({ category: 'product', filename, body: buffer, contentType: mimeType });
+          uploadedToS3 = true;
+        } else {
+          await prisma.storedFile.create({
+            data: {
+              filename,
+              category: 'product',
+              mimeType,
+              size: buffer.length,
+              data: buffer,
+            },
+          });
+        }
 
         finalImageUrl = `/api/products/image-upload?file=${filename}`;
+
+        // Persist in DB & cleanup S3 object if critical DB update fails
+        try {
+          const skuCode = productId ? `MBM-SKU-${productId.toUpperCase()}` : '';
+          if (productId || productName) {
+            await prisma.product.updateMany({
+              where: {
+                OR: [
+                  ...(productId ? [{ id: productId }, { sku: skuCode }] : []),
+                  ...(productName ? [{ name: productName }] : []),
+                ],
+              },
+              data: { imageUrl: finalImageUrl },
+            });
+          }
+        } catch (dbErr) {
+          if (uploadedToS3) {
+            await deleteObject({ category: 'product', filename }).catch(() => {});
+          }
+          throw dbErr;
+        }
       }
     }
 
@@ -191,6 +220,24 @@ export async function GET(req: Request) {
     }
 
     const safeFilename = path.basename(file);
+
+    // 1. Check AWS S3 (product / advertisement prefixes)
+    if (isS3Configured()) {
+      const s3Obj =
+        (await getObject({ category: 'product', filename: safeFilename })) ||
+        (await getObject({ category: 'advertisement', filename: safeFilename }));
+      if (s3Obj) {
+        return new NextResponse(new Uint8Array(s3Obj.body), {
+          headers: {
+            'Content-Type': s3Obj.contentType,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+    }
+
+    // 2. Fallback to PostgreSQL StoredFile
     const record = await prisma.storedFile.findUnique({
       where: { filename: safeFilename },
     });

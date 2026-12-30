@@ -2,6 +2,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
+export const MBM_DISCORD_LOGO_URL =
+  process.env.MBM_DISCORD_LOGO_URL || 'https://mymbmart.com/images/mymbm-discord-logo.jpg';
+
+function mbmBranding() {
+  return {
+    author: {
+      name: 'MegaBachatMart',
+      url: 'https://mymbmart.com',
+      icon_url: MBM_DISCORD_LOGO_URL,
+    },
+    thumbnail: {
+      url: MBM_DISCORD_LOGO_URL,
+    },
+  };
+}
+
 export const DISCORD_COLORS = {
   CRITICAL: 0xef4444, // Red
   WARNING: 0xf59e0b,  // Orange
@@ -166,8 +182,10 @@ export function buildGeneralMonitorPayload({
 
   return {
     username: 'MegaBachatMart Monitor',
+    avatar_url: MBM_DISCORD_LOGO_URL,
     embeds: [
       {
+        ...mbmBranding(),
         title: clampText(titleOverride || titleMap[type] || titleMap.CONNECTED, 256),
         description: clampText(descriptionOverride || descMap[type] || descMap.CONNECTED, 4096),
         color: colorMap[type] ?? DISCORD_COLORS.INFO,
@@ -252,8 +270,10 @@ export function buildServerAlertPayload({
 
   return {
     username: 'MegaBachatMart Server Monitor',
+    avatar_url: MBM_DISCORD_LOGO_URL,
     embeds: [
       {
+        ...mbmBranding(),
         title: clampText(title, 256),
         description: clampText(description, 4096),
         color,
@@ -350,8 +370,10 @@ export function buildDeploymentPayload({
 
   return {
     username: 'MegaBachatMart Deployer',
+    avatar_url: MBM_DISCORD_LOGO_URL,
     embeds: [
       {
+        ...mbmBranding(),
         title: clampText(titleOverride || titleMap[normalized], 256),
         description: clampText(descriptionOverride || descMap[normalized], 4096),
         color: colorMap[normalized],
@@ -389,15 +411,48 @@ export function buildDeploymentPayload({
   };
 }
 
+export function formatStorageStatus(objectStorage) {
+  if (!objectStorage) return 'Unavailable';
+  if (objectStorage.externalObjectStorage === 'CONFIGURED') {
+    return objectStorage.service ? `CONFIGURED (${objectStorage.service})` : 'CONFIGURED (S3/R2)';
+  }
+  if (objectStorage.service) {
+    const countPart = objectStorage.storedFilesCount != null ? ` (${objectStorage.storedFilesCount} files)` : '';
+    const extPart = objectStorage.externalObjectStorage ? ` • External: ${objectStorage.externalObjectStorage}` : '';
+    return `${objectStorage.service}${countPart}${extPart}`;
+  }
+  return objectStorage.status || 'Unavailable';
+}
+
+export function selectValidWorkflowRun(runs, currentRunId = process.env.GITHUB_RUN_ID, excludeEvents = []) {
+  if (!Array.isArray(runs)) return null;
+  const excluded = new Set(excludeEvents);
+  return (
+    runs.find(
+      (r) =>
+        String(r.id) !== String(currentRunId) &&
+        !excluded.has(r.event) &&
+        r.conclusion !== 'startup_failure'
+    ) || null
+  );
+}
+
 /**
  * Channel 4 (#daily-health-reports via DISCORD_HEALTH_REPORT_WEBHOOK): Daily platform health & backup report.
+ *
+ * Classification rules (applied uniformly to embed title, color, and Overall Health):
+ * - CRITICAL (Red): API unreachable, DB/Redis DOWN, or a verified scheduled/manual backup failure.
+ * - WARNING (Orange): DEGRADED API, DB/Redis/external storage UNCONFIGURED, unavailable critical metrics,
+ *   backup UNAVAILABLE, failed queue jobs > 0, or pending queue backlog with no active worker.
+ * - HEALTHY (Green): All monitored checks UP/CONFIGURED, backup succeeded, and no failed/stalled queue jobs.
+ *
  * @param {Record<string, any>} opts
  */
 export function buildDailyHealthReportPayload({
   environment = 'production',
   healthData = null,
   healthHttpStatus = null,
-  backupJobStatus = 'unknown',
+  backupJobStatus = 'unavailable',
   restoreVerificationStatus = undefined,
   lastBackupAt = undefined,
   storageStatus = undefined,
@@ -413,8 +468,9 @@ export function buildDailyHealthReportPayload({
   const routing = checks?.routingEngine;
   const stock = checks?.stockLedger;
   const queue = checks?.queueWorker;
+  const objectStorage = checks?.objectStorage;
 
-  const overallHealth = healthData?.status || (checks ? 'UNKNOWN' : 'UNREACHABLE');
+  const rawApiStatus = healthData?.status || (checks ? 'UNKNOWN' : 'UNREACHABLE');
   const dbStatus = db?.status ? `${db.status}${db.latencyMs != null ? ` (${db.latencyMs}ms)` : ''}` : 'Unavailable';
   const redisStatus = redis?.status
     ? `${redis.status}${redis.latencyMs != null ? ` (${redis.latencyMs}ms)` : ''}`
@@ -428,30 +484,41 @@ export function buildDailyHealthReportPayload({
   const storeCount = routing?.registeredShops != null ? String(routing.registeredShops) : 'Unavailable';
   const productCount = stock?.productCount != null ? String(stock.productCount) : 'Unavailable';
   const inventoryInfo = stock?.inventoryRows != null ? `${stock.inventoryRows} rows` : 'Unavailable';
-  const pendingJobs = queue?.pendingCount != null ? String(queue.pendingCount) : 'Unavailable';
-  const processingJobs = queue?.processingCount != null ? String(queue.processingCount) : 'Unavailable';
-  const failedJobs = queue?.failedCount != null ? String(queue.failedCount) : 'Unavailable';
+  const pendingCount = queue?.pendingCount != null ? Number(queue.pendingCount) : null;
+  const processingCount = queue?.processingCount != null ? Number(queue.processingCount) : null;
+  const failedCount = queue?.failedCount != null ? Number(queue.failedCount) : null;
+  const hasIdlePendingQueue = pendingCount !== null && pendingCount > 0 && processingCount === 0;
+  const pendingJobs =
+    pendingCount !== null ? (hasIdlePendingQueue ? `${pendingCount} (No Active Worker)` : String(pendingCount)) : 'Unavailable';
+  const processingJobs = processingCount !== null ? String(processingCount) : 'Unavailable';
+  const failedJobs = failedCount !== null ? String(failedCount) : 'Unavailable';
 
   const resolvedRestoreStatus =
     restoreVerificationStatus ||
     (backupJobStatus === 'success' ? 'VERIFIED' : backupJobStatus === 'failure' ? 'FAILED' : 'Unavailable');
   const resolvedLastBackupAt = lastBackupAt || 'Unavailable';
-  const resolvedStorageStatus = storageStatus || 'Unavailable';
+  const resolvedStorageStatus = storageStatus || formatStorageStatus(objectStorage);
   const resolvedRunUrl = runUrl || commit?.runUrl;
 
   const hasCritical =
     backupJobStatus === 'failure' ||
-    overallHealth === 'DOWN' ||
-    overallHealth === 'UNREACHABLE' ||
+    !checks ||
+    rawApiStatus === 'DOWN' ||
+    rawApiStatus === 'UNREACHABLE' ||
     db?.status === 'DOWN' ||
     redis?.status === 'DOWN';
 
   const hasWarning =
     !hasCritical &&
-    (overallHealth === 'DEGRADED' ||
-      db?.status === 'UNCONFIGURED' ||
-      redis?.status === 'UNCONFIGURED' ||
-      Number(queue?.failedCount || 0) > 0 ||
+    (rawApiStatus === 'DEGRADED' ||
+      !db?.status ||
+      db.status === 'UNCONFIGURED' ||
+      !redis?.status ||
+      redis.status === 'UNCONFIGURED' ||
+      objectStorage?.externalObjectStorage === 'UNCONFIGURED' ||
+      resolvedStorageStatus === 'Unavailable' ||
+      (failedCount !== null && failedCount > 0) ||
+      hasIdlePendingQueue ||
       backupJobStatus !== 'success');
 
   const color = hasCritical
@@ -461,16 +528,21 @@ export function buildDailyHealthReportPayload({
     : DISCORD_COLORS.HEALTHY;
 
   const summaryStatus = hasCritical ? 'CRITICAL' : hasWarning ? 'WARNING' : 'HEALTHY';
+  const overallHealth = summaryStatus;
   const apiAvailability = healthHttpStatus != null ? `HTTP ${healthHttpStatus}` : 'UNAVAILABLE';
   const defaultDesc =
     summaryStatus === 'HEALTHY'
       ? `GREEN – MegaBachatMart is healthy. All monitored services are operating normally (${apiAvailability}).`
-      : `Platform telemetry, database/Redis diagnostics, and backup verification summary (${apiAvailability}).`;
+      : summaryStatus === 'WARNING'
+      ? `WARNING – Platform API is ${rawApiStatus} (${apiAvailability}), with non-critical warnings or unverified items.`
+      : `CRITICAL – Critical platform, database, Redis, or backup failure detected (${apiAvailability}).`;
 
   return {
     username: 'MegaBachatMart Health Monitor',
+    avatar_url: MBM_DISCORD_LOGO_URL,
     embeds: [
       {
+        ...mbmBranding(),
         title: clampText(
           titleOverride || `MEGABACHATMART — DAILY HEALTH & BACKUP REPORT (${summaryStatus})`,
           256
@@ -625,11 +697,11 @@ export async function sendDiscordPayload(webhookUrl, payload, opts = {}) {
   };
 }
 
-async function fetchLatestWorkflowRun(workflowFile) {
+async function fetchLatestWorkflowRun(workflowFile, opts = {}) {
   try {
     if (process.env.GITHUB_TOKEN && process.env.GITHUB_API_URL && process.env.GITHUB_REPOSITORY) {
       const apiRes = await fetch(
-        `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${workflowFile}/runs?per_page=5&status=completed`,
+        `${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/${workflowFile}/runs?per_page=10&status=completed`,
         {
           headers: {
             Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
@@ -640,17 +712,19 @@ async function fetchLatestWorkflowRun(workflowFile) {
       );
       if (apiRes.ok) {
         const data = await apiRes.json();
-        return (data.workflow_runs || []).find(
-          (r) => String(r.id) !== String(process.env.GITHUB_RUN_ID)
-        ) || null;
+        return selectValidWorkflowRun(
+          data.workflow_runs || [],
+          process.env.GITHUB_RUN_ID,
+          opts.excludeEvents || []
+        );
       }
     }
   } catch {}
   return null;
 }
 
-async function fetchPreviousMonitorConclusion() {
-  const prev = await fetchLatestWorkflowRun('monitor.yml');
+async function fetchPreviousMonitorConclusion(workflowFile = process.env.ALERT_WORKFLOW_FILE || 'monitor.yml') {
+  const prev = await fetchLatestWorkflowRun(workflowFile);
   return prev?.conclusion || null;
 }
 
@@ -728,6 +802,7 @@ async function runCli() {
     }
     const status = process.env.JOB_STATUS || 'failure';
     const prodUrl = process.env.PROD_URL || 'https://mymbmart.com';
+    const componentName = process.env.ALERT_COMPONENT || 'API / Database / Redis Health Check';
     const prevConclusion = await fetchPreviousMonitorConclusion();
     const { healthData, healthHttpStatus } = await probeHealthEndpoint(prodUrl);
     const dbCheck = healthData?.checks?.database;
@@ -745,13 +820,13 @@ async function runCli() {
         payload = buildServerAlertPayload({
           type: 'CRITICAL',
           environment: 'production',
-          component: 'API / Database / Redis Health Check',
+          component: componentName,
           status: 'CRITICAL / UNREACHABLE',
           dbStatus,
           redisStatus,
           httpStatus: healthHttpStatus,
           errorType: 'HealthCheckFailure',
-          errorDescription: `Production monitoring job finished with status "${status}". Check ${prodUrl}/api/health.`,
+          errorDescription: `Monitoring job finished with status "${status}". Check ${prodUrl}.`,
           monitorUrl: prodUrl,
           runUrl,
           commit,
@@ -763,7 +838,7 @@ async function runCli() {
       payload = buildServerAlertPayload({
         type: 'RECOVERED',
         environment: 'production',
-        component: 'API / Database / Redis Health Check',
+        component: componentName,
         status: 'OPERATIONAL (RECOVERED)',
         dbStatus,
         redisStatus,
@@ -843,7 +918,9 @@ async function runCli() {
     }
     const baseUrl = (process.env.PROD_URL || 'https://mymbmart.com').replace(/\/$/, '');
     const { healthData, healthHttpStatus } = await probeHealthEndpoint(baseUrl);
-    const latestBackupRun = await fetchLatestWorkflowRun('backup-and-restore-test.yml');
+    const latestBackupRun = await fetchLatestWorkflowRun('backup-and-restore-test.yml', {
+      excludeEvents: ['push'],
+    });
 
     const backupJobStatus =
       latestBackupRun?.conclusion === 'success'
@@ -865,7 +942,7 @@ async function runCli() {
       backupJobStatus,
       restoreVerificationStatus,
       lastBackupAt,
-      storageStatus: 'Unavailable',
+      storageStatus: formatStorageStatus(healthData?.checks?.objectStorage),
       runUrl,
       commit,
     });

@@ -157,6 +157,7 @@ export async function upsertAdvertisement(ad: AdvertisementItem): Promise<void> 
       });
     } catch (err) {
       console.warn('Advertisement DB item upsert notice:', err);
+      throw err;
     }
   }
 

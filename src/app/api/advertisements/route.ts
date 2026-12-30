@@ -3,6 +3,12 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { prisma } from '@/lib/prisma';
 import { getAllowedCorsHeaders, getJwtSecret, isAdminAuthorized } from '@/lib/securityUtils';
+import {
+  deleteObject,
+  isAuthenticImageBuffer,
+  isS3Configured,
+  uploadObject,
+} from '@/lib/objectStorage';
 import { paginateSlice } from '@/lib/validation';
 import { sendAdApprovalEmail, sendAdRejectionEmail } from '@/lib/emailService';
 import {
@@ -128,10 +134,23 @@ async function saveAdImageData(
     return { error: 'Invalid image format. Please upload PNG, JPG, or WebP.', status: 400 };
   }
   const ext = mimeType.split('/')[1]?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'png';
-  const filename = `${adId}-${Date.now()}.${ext === 'jpeg' ? 'jpg' : ext}`;
+  const normalizedExt = ext === 'jpeg' ? 'jpg' : ext;
+  if (!['png', 'jpg', 'webp'].includes(normalizedExt)) {
+    return { error: 'Invalid image format. Only PNG, JPG, and WebP images are permitted.', status: 400 };
+  }
   const buffer = Buffer.from(base64Payload, 'base64');
+  if (buffer.length > 5 * 1024 * 1024) {
+    return { error: 'Advertisement image exceeds maximum allowed size of 5MB.', status: 413 };
+  }
+  if (!isAuthenticImageBuffer(buffer, normalizedExt)) {
+    return { error: 'Invalid or corrupted image contents. Please upload an authentic PNG, JPG, or WebP file.', status: 400 };
+  }
 
-  if (process.env.DATABASE_URL) {
+  const filename = `${adId}-${Date.now()}.${normalizedExt}`;
+
+  if (isS3Configured()) {
+    await uploadObject({ category: 'advertisement', filename, body: buffer, contentType: mimeType });
+  } else if (process.env.DATABASE_URL) {
     await prisma.storedFile.upsert({
       where: { filename },
       update: { data: buffer, size: buffer.length, mimeType, category: 'advertisement' },
@@ -148,11 +167,16 @@ async function saveAdImageData(
 }
 
 async function deleteStoredAdImage(imageUrl?: string): Promise<void> {
-  if (!process.env.DATABASE_URL || !imageUrl || !imageUrl.includes('file=')) return;
+  if (!imageUrl || !imageUrl.includes('file=')) return;
   const fileMatch = imageUrl.match(/file=([^&]+)/);
   if (fileMatch?.[1]) {
     const filename = decodeURIComponent(fileMatch[1]);
-    await prisma.storedFile.deleteMany({ where: { filename } }).catch(() => {});
+    if (isS3Configured()) {
+      await deleteObject({ category: 'advertisement', filename }).catch(() => {});
+    }
+    if (process.env.DATABASE_URL) {
+      await prisma.storedFile.deleteMany({ where: { filename } }).catch(() => {});
+    }
   }
 }
 
@@ -319,7 +343,14 @@ export async function POST(req: Request) {
       expiresAt: expiresAt.toISOString(),
     };
 
-    await upsertAdvertisement(newAd);
+    try {
+      await upsertAdvertisement(newAd);
+    } catch (dbErr) {
+      if (finalImageUrl.includes('file=')) {
+        await deleteStoredAdImage(finalImageUrl);
+      }
+      throw dbErr;
+    }
 
     return NextResponse.json({ success: true, ad: newAd }, { headers: corsHeaders });
   } catch (error: any) {
@@ -438,7 +469,14 @@ export async function PATCH(req: Request) {
         expiresAt: computeAdExpiry(now, val, unit).toISOString(),
       };
 
-      await upsertAdvertisement(updatedAd);
+      try {
+        await upsertAdvertisement(updatedAd);
+      } catch (dbErr) {
+        if (nextImageUrl !== targetAd.imageUrl && nextImageUrl.includes('file=')) {
+          await deleteStoredAdImage(nextImageUrl);
+        }
+        throw dbErr;
+      }
       if (nextImageUrl !== targetAd.imageUrl) {
         await deleteStoredAdImage(targetAd.imageUrl);
       }

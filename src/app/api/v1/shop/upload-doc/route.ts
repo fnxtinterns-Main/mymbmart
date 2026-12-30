@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
 import { isAdminAuthorized } from '@/lib/securityUtils';
+import { getObject, isS3Configured, uploadObject } from '@/lib/objectStorage';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,15 +67,19 @@ export async function POST(req: Request) {
       const filename = `${safeDocType}-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}.${ext}`;
       const mimeType = getMimeTypeForExt(ext);
 
-      await prisma.storedFile.create({
-        data: {
-          filename,
-          category: 'kyc',
-          mimeType,
-          size: buffer.length,
-          data: buffer,
-        },
-      });
+      if (isS3Configured()) {
+        await uploadObject({ category: 'kyc', filename, body: buffer, contentType: mimeType });
+      } else {
+        await prisma.storedFile.create({
+          data: {
+            filename,
+            category: 'kyc',
+            mimeType,
+            size: buffer.length,
+            data: buffer,
+          },
+        });
+      }
 
       const fileUrl = `/api/v1/shop/upload-doc?file=${filename}`;
 
@@ -129,15 +134,24 @@ export async function POST(req: Request) {
         const safeDocType = (docType || 'doc').replace(/[^a-z0-9_-]/gi, '-').toLowerCase();
         const filename = `${safeDocType}-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}.${ext}`;
 
-        await prisma.storedFile.create({
-          data: {
-            filename,
+        if (isS3Configured()) {
+          await uploadObject({
             category: 'kyc',
-            mimeType: getMimeTypeForExt(ext),
-            size: buffer.length,
-            data: buffer,
-          },
-        });
+            filename,
+            body: buffer,
+            contentType: getMimeTypeForExt(ext),
+          });
+        } else {
+          await prisma.storedFile.create({
+            data: {
+              filename,
+              category: 'kyc',
+              mimeType: getMimeTypeForExt(ext),
+              size: buffer.length,
+              data: buffer,
+            },
+          });
+        }
 
         finalUrl = `/api/v1/shop/upload-doc?file=${filename}`;
       }
@@ -170,6 +184,20 @@ export async function GET(req: Request) {
     }
 
     const safeFilename = path.basename(file);
+
+    if (isS3Configured()) {
+      const s3Obj = await getObject({ category: 'kyc', filename: safeFilename });
+      if (s3Obj) {
+        return new NextResponse(new Uint8Array(s3Obj.body), {
+          headers: {
+            'Content-Type': s3Obj.contentType,
+            'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+    }
+
     const record = await prisma.storedFile.findUnique({
       where: { filename: safeFilename },
     });

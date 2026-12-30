@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
 import { prisma } from '@/lib/prisma';
+import { getObject, isS3Configured } from '@/lib/objectStorage';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +57,23 @@ export async function GET(
 
     const safeFilename = path.basename(requested);
 
-    // 1. Check PostgreSQL StoredFile first (gracefully fall back to disk if DB/table unavailable)
+    // 1. Check AWS S3 (site / product prefixes only; never expose private KYC)
+    if (isS3Configured()) {
+      const s3Obj =
+        (await getObject({ category: 'site', filename: safeFilename })) ||
+        (await getObject({ category: 'product', filename: safeFilename }));
+      if (s3Obj) {
+        return new NextResponse(new Uint8Array(s3Obj.body), {
+          headers: {
+            'Content-Type': s3Obj.contentType,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+    }
+
+    // 2. Check PostgreSQL StoredFile (gracefully fall back to disk if DB/table unavailable)
     try {
       const record = await prisma.storedFile.findUnique({
         where: { filename: safeFilename },
