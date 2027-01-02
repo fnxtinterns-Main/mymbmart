@@ -728,11 +728,21 @@ async function fetchPreviousMonitorConclusion(workflowFile = process.env.ALERT_W
   return prev?.conclusion || null;
 }
 
+export function resolveHealthBaseUrl(url) {
+  if (!url || typeof url !== 'string') return 'https://mymbmart.com';
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url.replace(/\/$/, '');
+  }
+}
+
 async function probeHealthEndpoint(baseUrl) {
   let healthData = null;
   let healthHttpStatus = null;
+  const origin = resolveHealthBaseUrl(baseUrl);
   try {
-    const res = await fetch(`${baseUrl.replace(/\/$/, '')}/api/health`, {
+    const res = await fetch(`${origin}/api/health`, {
       signal: AbortSignal.timeout(8000),
     });
     healthHttpStatus = res.status;
@@ -802,6 +812,7 @@ async function runCli() {
     }
     const status = process.env.JOB_STATUS || 'failure';
     const prodUrl = process.env.PROD_URL || 'https://mymbmart.com';
+    const monitorUrl = process.env.MONITOR_URL || prodUrl;
     const componentName = process.env.ALERT_COMPONENT || 'API / Database / Redis Health Check';
     const prevConclusion = await fetchPreviousMonitorConclusion();
     const { healthData, healthHttpStatus } = await probeHealthEndpoint(prodUrl);
@@ -817,17 +828,20 @@ async function runCli() {
     let payload = null;
     if (status !== 'success' || dbCheck?.status === 'DOWN' || redisCheck?.status === 'DOWN') {
       if (prevConclusion !== 'failure' || process.env.EVENT_NAME === 'workflow_dispatch' || process.env.EVENT_NAME === 'push') {
+        const infraHealthy = healthHttpStatus === 200 && dbCheck?.status === 'UP' && redisCheck?.status === 'UP';
         payload = buildServerAlertPayload({
           type: 'CRITICAL',
           environment: 'production',
           component: componentName,
-          status: 'CRITICAL / UNREACHABLE',
+          status: infraHealthy ? 'COMPONENT FAILURE (DB/REDIS UP)' : 'CRITICAL / UNREACHABLE',
           dbStatus,
           redisStatus,
           httpStatus: healthHttpStatus,
-          errorType: 'HealthCheckFailure',
-          errorDescription: `Monitoring job finished with status "${status}". Check ${prodUrl}.`,
-          monitorUrl: prodUrl,
+          errorType: infraHealthy ? 'ComponentEndpointFailure' : 'HealthCheckFailure',
+          errorDescription: infraHealthy
+            ? `Workflow "${componentName}" failed (${status}), while /api/health reports PostgreSQL and Redis are UP. Check ${monitorUrl}.`
+            : `Monitoring job finished with status "${status}". Check ${monitorUrl}.`,
+          monitorUrl,
           runUrl,
           commit,
         });
@@ -843,7 +857,7 @@ async function runCli() {
         dbStatus,
         redisStatus,
         httpStatus: healthHttpStatus ?? 200,
-        monitorUrl: prodUrl,
+        monitorUrl,
         runUrl,
         commit,
       });
@@ -856,7 +870,7 @@ async function runCli() {
         dbStatus,
         redisStatus,
         httpStatus: healthHttpStatus,
-        monitorUrl: prodUrl,
+        monitorUrl,
         runUrl,
         commit,
       });

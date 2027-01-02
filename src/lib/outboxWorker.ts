@@ -23,10 +23,16 @@ export interface OutboxRecord {
 
 export type OutboxEventHandler = (event: OutboxRecord) => Promise<boolean>;
 
+export function computeBackoffMs(retryCount: number, baseMs: number = 1000, maxMs: number = 300000): number {
+  const safeRetry = Math.max(0, Math.floor(retryCount));
+  return Math.min(maxMs, baseMs * Math.pow(2, safeRetry));
+}
+
 export class OutboxWorkerService {
   private workerId: string;
   private maxRetries: number;
   private lockTimeoutMs: number;
+  private lastHeartbeatAt: string | null = null;
   private customHandlers: Map<string, OutboxEventHandler> = new Map();
 
   constructor(options?: {
@@ -157,6 +163,14 @@ export class OutboxWorkerService {
     }
   }
 
+  public getWorkerStatus(): { workerId: string; maxRetries: number; lastHeartbeatAt: string | null } {
+    return {
+      workerId: this.workerId,
+      maxRetries: this.maxRetries,
+      lastHeartbeatAt: this.lastHeartbeatAt,
+    };
+  }
+
   /**
    * Process a single batch of events.
    */
@@ -165,6 +179,7 @@ export class OutboxWorkerService {
     succeeded: number;
     failed: number;
   }> {
+    this.lastHeartbeatAt = new Date().toISOString();
     const events = await this.claimBatch(limit);
     let succeeded = 0;
     let failed = 0;

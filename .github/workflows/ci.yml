@@ -209,6 +209,9 @@ jobs:
       - name: Outbox Worker Tests
         run: npm run test:outbox
 
+      - name: Reliability, Backup, Monitoring & S3 Regression Tests
+        run: node --experimental-strip-types --loader ./scripts/loader.mjs --test tests/unit/reliability-gate.test.ts tests/unit/backup-and-ci.test.ts tests/unit/discord-embeds.test.ts tests/unit/outbox-drain.test.ts tests/unit/health-check.test.ts tests/unit/object-storage.test.ts
+
       - name: Real Integration & Financial Invariant Suite
         run: npm run test:real
 

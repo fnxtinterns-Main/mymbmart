@@ -127,6 +127,10 @@ jobs:
             dest="s3://${S3_BUCKET}/postgres-backups/$(basename "$f")"
             aws s3 cp "$f" "$dest" --sse AES256 "${ENDPOINT_ARG[@]}"
             aws s3 ls "$dest" "${ENDPOINT_ARG[@]}"
+            if [ -f "${f}.sha256" ]; then
+              aws s3 cp "${f}.sha256" "${dest}.sha256" --sse AES256 "${ENDPOINT_ARG[@]}"
+              aws s3 ls "${dest}.sha256" "${ENDPOINT_ARG[@]}"
+            fi
           done
 
       - name: Archive Off-Site Verification Artifact

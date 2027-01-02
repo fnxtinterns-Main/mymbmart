@@ -9,6 +9,7 @@ import {
   buildServerAlertPayload,
   formatStorageStatus,
   getGitCommitInfo,
+  resolveHealthBaseUrl,
   selectValidWorkflowRun,
   sendDiscordPayload,
 } from '../../scripts/discord-notify.mjs';
@@ -383,4 +384,10 @@ test('sendDiscordPayload retries on 429/5xx, classifies 400/401/403/404, and nev
   const res2 = await sendDiscordPayload('', { embeds: [] });
   assert.equal(res2.sent, false);
   assert.equal(res2.reason, 'missing_webhook');
+});
+
+test('resolveHealthBaseUrl extracts origin so endpoint-specific alerts still probe /api/health', () => {
+  assert.equal(resolveHealthBaseUrl('https://mymbmart.com/api/internal/outbox/drain'), 'https://mymbmart.com');
+  assert.equal(resolveHealthBaseUrl('https://mymbmart.com/'), 'https://mymbmart.com');
+  assert.equal(resolveHealthBaseUrl('https://mymbmart.com'), 'https://mymbmart.com');
 });

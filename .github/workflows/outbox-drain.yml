@@ -53,7 +53,8 @@ jobs:
         env:
           DISCORD_SERVER_ALERT_WEBHOOK: ${{ secrets.DISCORD_SERVER_ALERT_WEBHOOK }}
           JOB_STATUS: ${{ job.status }}
-          PROD_URL: https://mymbmart.com/api/internal/outbox/drain
+          PROD_URL: https://mymbmart.com
+          MONITOR_URL: https://mymbmart.com/api/internal/outbox/drain
           ALERT_WORKFLOW_FILE: outbox-drain.yml
           ALERT_COMPONENT: Outbox Queue Drain Scheduler
           EVENT_NAME: ${{ github.event_name }}

@@ -78,6 +78,7 @@ export async function GET() {
     status: isDegraded ? 'DEGRADED' : 'HEALTHY',
     version: '1.0.0',
     commitSha: process.env.GIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || 'local',
+    buildId: process.env.NEXT_PUBLIC_APP_BUILD_ID || 'unknown',
     environment: process.env.NODE_ENV || 'development',
     memoryUsageMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
     timestamp,
